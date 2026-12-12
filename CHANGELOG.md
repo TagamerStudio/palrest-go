@@ -24,6 +24,9 @@ while on `v0.x`, breaking changes bump the minor version.
 
 ### Security
 - Redact the password when formatting copied `Client` values with numeric verbs.
+- Keep the admin password out of process arguments in
+  `scripts/capture-contract.sh` and create captured fixtures with restricted
+  permissions. The script now also warns that player data may contain PII.
 
 ### Removed
 - Codecov integration, including `codecov.yml`, the CI upload step and the
