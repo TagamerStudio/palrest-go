@@ -12,11 +12,23 @@ while on `v0.x`, breaking changes bump the minor version.
 - `scripts/capture-contract.sh` for capturing GET fixtures from a live server.
 
 ### Changed
-- CI enforces 100% project coverage, discovers fuzz targets dynamically,
+- POST success is now determined only by the HTTP status. Exact plain-text
+  confirmation matching and Content-Type enforcement were removed; response
+  bodies remain capped at 4 KiB.
+- Base URL normalization no longer validates DNS labels; hostnames are accepted
+  as parsed by the standard URL parser. Unbracketed IPv6 literals are rejected,
+  and bracketed zone-scoped IPv6 addresses remain supported.
+- CI enforces a 90% project coverage floor, discovers fuzz targets dynamically,
   uploads failing corpora, and adds CodeQL and actionlint.
-- The Go tip test moved to a weekly workflow outside the pull request gate.
 - Updated the pinned `gofumpt` and `goimports` versions.
 - Document that `main` requires a pull request and `CI success`.
+
+### Removed
+- `Actor.MarshalJSON`; actors are decode-only response types. Standard JSON
+  marshaling now emits the nested struct representation.
+- Codecov integration, including `codecov.yml`, the CI upload step and the
+  README badge.
+- Scheduled Go tip workflow; the CI matrix continues to cover Go 1.26 and 1.27.
 
 ## [0.3.3] - 2026-10-29
 

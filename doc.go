@@ -7,7 +7,7 @@
 // settings, world snapshot (/game-data), metrics, announcements, kick, ban,
 // unban, save, shutdown and stop. Endpoint methods accept a context.Context.
 // GET methods return values decoded from the documented JSON schemas, while
-// POST methods return an error after validating the server confirmation.
+// POST methods return an error for non-2xx responses.
 //
 // # Usage
 //
@@ -34,9 +34,9 @@
 // the status code, method, path and a best-effort response body for logging.
 // The body is capped at 1 KiB and is not a stable schema. Transport and
 // decoding failures are returned as ordinary errors. GET responses with an
-// empty or JSON-null body are treated as protocol errors. POST endpoints trim
-// surrounding whitespace and validate the documented plain-text confirmation;
-// when present, Content-Type must parse as text/plain case-insensitively.
+// empty or JSON-null body are treated as protocol errors. POST endpoints treat
+// any 2xx response as success unless the response body exceeds the 4 KiB cap;
+// the body is not interpreted.
 //
 // # Security
 //
