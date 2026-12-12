@@ -239,9 +239,6 @@ func (c *Client) Close() error {
 }
 
 func (c *Client) buildURL(endpoint string) string {
-	if !strings.HasPrefix(endpoint, "/") {
-		endpoint = "/" + endpoint
-	}
 	return c.baseURL + apiPrefix + endpoint
 }
 
