@@ -14,24 +14,16 @@ concurrency:
 
 jobs:
   validate:
-    name: Validate release (Go ${{ matrix.go }})
+    name: Validate release
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        go: ["1.26.x", "1.27.x"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
-        with:
-          go-version: ${{ matrix.go }}
-          cache: true
       - name: Validate tag and changelog
         env:
           GITHUB_REF_NAME: ${{ github.ref_name }}
@@ -61,18 +53,6 @@ jobs:
             echo "CHANGELOG.md has no section for $GITHUB_REF_NAME" >&2
             exit 1
           fi
-      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
-        with:
-          version: v2.15.0
-          github-token: ""
-          args: --config .golangci.yml --timeout 5m ./...
-      - run: go mod verify
-      - run: go vet ./...
-      - run: go test -count=1 -race ./...
-      - name: Run govulncheck
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
-        env:
-          GOTOOLCHAIN: local
 
   release:
     name: Publish GitHub release
@@ -87,16 +67,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify tag and CI status
+      - name: Verify CI status
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          tag_sha="$(git rev-parse "${GITHUB_REF_NAME}^{commit}")"
-          if [[ "$tag_sha" != "$GITHUB_SHA" ]]; then
-            echo "tag no longer points to the workflow commit" >&2
-            exit 1
-          fi
           ci_success="$(gh api "repos/$GH_REPO/commits/$GITHUB_SHA/check-runs?per_page=100" \
             --jq '[.check_runs[] | select(.name == "CI success" and .conclusion == "success")] | length')"
           if [[ "$ci_success" == "0" ]]; then

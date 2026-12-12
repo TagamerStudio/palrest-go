@@ -8,5 +8,8 @@
 - `game-data.json` contains complete `Character` and `PalBox` actor payloads.
 - Payload values are illustrative, not a live capture.
 
+The GET contract tests compare the full decoded-and-re-encoded JSON with these
+fixtures. This checks field mappings without requiring every field at runtime.
+
 When a game release changes the API, add a new versioned directory and update
 `COMPATIBILITY.md`.

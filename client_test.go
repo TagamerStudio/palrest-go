@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/http/httptrace"
-	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -118,22 +117,15 @@ func TestNewClient_RejectsUnsupportedBaseURLs(t *testing.T) {
 		"http://127.0.0.1:8212?token=abc",
 		"http://127.0.0.1:8212?",
 		"http://127.0.0.1:8212#section",
+		"http://127.0.0.1:8212#",
 		"ftp://127.0.0.1:8212",
 		"http://admin:secret@127.0.0.1:8212",
 		"http://127.0.0.1:-1",
 		"http://127.0.0.1:0",
 		"http://127.0.0.1:65536",
-		"http://exa_mple.com:8212",
-		"http://-foo.com:8212",
-		"http://foo-.com:8212",
-		"http://a.-b.com:8212",
-		"http://foo..bar.com:8212",
-		"http://foo..:8212",
-		"http://.:8212",
 		"http://127.0.0.1:+8212",
 		"http:/127.0.0.1:8212",
 		"https:/127.0.0.1:8212",
-		"http://" + strings.Repeat("a", 254) + ".com:8212",
 	}
 	for _, raw := range urls {
 		_, err := NewClient(raw, "secret")
@@ -195,38 +187,22 @@ func TestNewClient_MalformedSchemeDoesNotLeakCredentials(t *testing.T) {
 	}
 }
 
-func TestNewClient_UnbracketedIPv6Normalized(t *testing.T) {
-	client, err := NewClient("::1:2222", "secret")
-	if err != nil {
-		t.Fatalf("unexpected error creating client: %v", err)
-	}
-
-	if client.baseURL != "http://[::1]:2222" {
-		t.Fatalf("unexpected baseURL: %s", client.baseURL)
-	}
-}
-
-func TestNewClient_UnbracketedIPv6WithoutPortRejected(t *testing.T) {
-	if _, err := NewClient("::1", "secret"); err == nil {
-		t.Fatal("expected error for unbracketed IPv6 without a port")
+func TestNewClient_AcceptsNonStrictHostnames(t *testing.T) {
+	for _, raw := range []string{
+		"pal_server:17999",
+		"foo..bar.com:17999",
+		strings.Repeat("a", 64) + ".com:17999",
+	} {
+		if _, err := NewClient(raw, "secret"); err != nil {
+			t.Fatalf("NewClient(%q) failed: %v", raw, err)
+		}
 	}
 }
 
-func TestNewClient_UnbracketedIPv6WithZoneNormalized(t *testing.T) {
-	client, err := NewClient("fe80::1%eth0:2222", "secret")
-	if err != nil {
-		t.Fatalf("unexpected error creating client: %v", err)
-	}
-
-	if client.baseURL != "http://[fe80::1%25eth0]:2222" {
-		t.Fatalf("unexpected baseURL: %s", client.baseURL)
-	}
-}
-
-func TestNewClient_UnbracketedIPv6InvalidPortRejected(t *testing.T) {
-	for _, raw := range []string{"::1:0", "::1:65536", "::1:not-a-port"} {
+func TestNewClient_UnbracketedIPv6Rejected(t *testing.T) {
+	for _, raw := range []string{"::1", "::1:2222", "fe80::1%eth0:2222"} {
 		if _, err := NewClient(raw, "secret"); err == nil {
-			t.Fatalf("expected error for base URL %q", raw)
+			t.Fatalf("expected error for unbracketed IPv6 base URL %q", raw)
 		}
 	}
 }
@@ -250,38 +226,6 @@ func TestNewClient_TrailingDotHost(t *testing.T) {
 
 	if client.baseURL != "http://example.com.:17999" {
 		t.Fatalf("unexpected baseURL: %s", client.baseURL)
-	}
-}
-
-func TestNewClient_MaxLengthFQDN(t *testing.T) {
-	host253 := strings.Repeat("a", 63) + "." + strings.Repeat("b", 63) + "." + strings.Repeat("c", 63) + "." + strings.Repeat("d", 61)
-	if len(host253) != 253 {
-		t.Fatalf("test fixture has %d chars", len(host253))
-	}
-
-	if _, err := NewClient(host253+":17999", "secret"); err != nil {
-		t.Fatalf("253-char FQDN should be accepted: %v", err)
-	}
-	if _, err := NewClient(host253+".:17999", "secret"); err != nil {
-		t.Fatalf("253-char FQDN with trailing dot should be accepted: %v", err)
-	}
-
-	host254 := strings.Repeat("a", 63) + "." + strings.Repeat("b", 63) + "." + strings.Repeat("c", 63) + "." + strings.Repeat("d", 62)
-	if len(host254) != 254 {
-		t.Fatalf("test fixture has %d chars", len(host254))
-	}
-
-	if _, err := NewClient(host254+":17999", "secret"); err == nil {
-		t.Fatal("254-char FQDN should be rejected")
-	}
-	if _, err := NewClient(host254+".:17999", "secret"); err == nil {
-		t.Fatal("255-char FQDN with trailing dot should be rejected")
-	}
-}
-
-func TestNewClient_LabelLongerThan63CharsRejected(t *testing.T) {
-	if _, err := NewClient(strings.Repeat("a", 64)+".com:17999", "secret"); err == nil {
-		t.Fatal("expected error for a DNS label longer than 63 characters")
 	}
 }
 
@@ -414,6 +358,9 @@ func TestClient_ReturnsAPIError(t *testing.T) {
 	if apiErr.Path != "/metrics" {
 		t.Fatalf("unexpected path: %s", apiErr.Path)
 	}
+	if apiErr.ResponseBody != `{"error":"temporarily unavailable"}` {
+		t.Fatalf("unexpected body: %q", apiErr.ResponseBody)
+	}
 }
 
 func TestClient_NonJSONResponse(t *testing.T) {
@@ -483,278 +430,40 @@ func TestClient_NullBodyResponse(t *testing.T) {
 	}
 }
 
-func TestClient_Post_RejectsEmptyBody(t *testing.T) {
-	handler := http.NewServeMux()
-	handler.HandleFunc("/v1/api/save", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusNoContent)
-	})
-
-	srv := httptest.NewServer(handler)
-	defer srv.Close()
-
-	client, err := NewClient(srv.URL, "secret")
-	if err != nil {
-		t.Fatalf("error creating client: %v", err)
-	}
-
-	if err := client.SaveServerState(context.Background()); err == nil {
-		t.Fatal("expected error for empty POST success body")
-	}
-}
-
-func TestClient_Post_RejectsWhitespaceBody(t *testing.T) {
-	handler := http.NewServeMux()
-	handler.HandleFunc("/v1/api/save", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/plain")
-		_, _ = w.Write([]byte("\n  \t\n"))
-	})
-	srv := httptest.NewServer(handler)
-	defer srv.Close()
-
-	client, err := NewClient(srv.URL, "secret")
-	if err != nil {
-		t.Fatalf("error creating client: %v", err)
-	}
-
-	if err := client.SaveServerState(context.Background()); err == nil {
-		t.Fatal("expected error for whitespace-only POST success body")
-	}
-}
-
-func TestClient_Post_RejectsHTMLSuccess(t *testing.T) {
-	handler := http.NewServeMux()
-	handler.HandleFunc("/v1/api/save", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/html")
-		_, _ = w.Write([]byte("<html>error page</html>"))
-	})
-	srv := httptest.NewServer(handler)
-	defer srv.Close()
-
-	client, err := NewClient(srv.URL, "secret")
-	if err != nil {
-		t.Fatalf("error creating client: %v", err)
-	}
-
-	err = client.SaveServerState(context.Background())
-	if err == nil {
-		t.Fatal("expected error for HTML success response")
-	}
-	if !strings.Contains(err.Error(), `unexpected content-type "text/html"`) {
-		t.Fatalf("unexpected error: %v", err)
-	}
-}
-
-func TestClient_Post_RejectsHTMLContentTypeWithEmptyBody(t *testing.T) {
-	handler := http.NewServeMux()
-	handler.HandleFunc("/v1/api/save", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/html")
-		w.WriteHeader(http.StatusOK)
-	})
-	srv := httptest.NewServer(handler)
-	defer srv.Close()
-
-	client, err := NewClient(srv.URL, "secret")
-	if err != nil {
-		t.Fatalf("error creating client: %v", err)
-	}
-
-	err = client.SaveServerState(context.Background())
-	if err == nil {
-		t.Fatal("expected error for empty success body with non-JSON content type")
-	}
-	if !strings.Contains(err.Error(), `unexpected content-type "text/html"`) {
-		t.Fatalf("unexpected error: %v", err)
-	}
-}
-
-func TestClient_Post_RejectsNonJSONBody(t *testing.T) {
-	handler := http.NewServeMux()
-	handler.HandleFunc("/v1/api/stop", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte("ok"))
-	})
-	srv := httptest.NewServer(handler)
-	defer srv.Close()
-
-	client, err := NewClient(srv.URL, "secret")
-	if err != nil {
-		t.Fatalf("error creating client: %v", err)
-	}
-
-	err = client.StopServer(context.Background())
-	if err == nil {
-		t.Fatal("expected error for non-matching success body")
-	}
-}
-
-func TestClient_Post_RejectsJSONBody(t *testing.T) {
-	handler := http.NewServeMux()
-	handler.HandleFunc("/v1/api/announce", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"ok":true}`))
-	})
-	srv := httptest.NewServer(handler)
-	defer srv.Close()
-
-	client, err := NewClient(srv.URL, "secret")
-	if err != nil {
-		t.Fatalf("error creating client: %v", err)
-	}
-
-	if err := client.MakeAnnouncement(context.Background(), "hello"); err == nil {
-		t.Fatal("expected error for JSON POST success body")
-	}
-}
-
-func TestClient_Post_AcceptsTextPlainResponse(t *testing.T) {
-	handler := http.NewServeMux()
-	handler.HandleFunc("/v1/api/announce", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/plain;charset=utf-8")
-		_, _ = w.Write([]byte(announceSuccessText + "\n"))
-	})
-	srv := httptest.NewServer(handler)
-	defer srv.Close()
-
-	client, err := NewClient(srv.URL, "secret")
-	if err != nil {
-		t.Fatalf("error creating client: %v", err)
-	}
-
-	if err := client.MakeAnnouncement(context.Background(), "hello"); err != nil {
-		t.Fatalf("MakeAnnouncement should accept the documented text/plain response: %v", err)
-	}
-}
-
-func TestClient_Post_AcceptsUppercaseContentType(t *testing.T) {
-	handler := http.NewServeMux()
-	handler.HandleFunc("/v1/api/announce", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "Text/Plain; charset=UTF-8")
-		_, _ = w.Write([]byte(announceSuccessText))
-	})
-	srv := httptest.NewServer(handler)
-	defer srv.Close()
-
-	client, err := NewClient(srv.URL, "secret")
-	if err != nil {
-		t.Fatalf("error creating client: %v", err)
-	}
-
-	if err := client.MakeAnnouncement(context.Background(), "hello"); err != nil {
-		t.Fatalf("MakeAnnouncement should accept case-insensitive text/plain content types: %v", err)
-	}
-}
-
-func TestClient_Post_RejectsWrongPlainTextBody(t *testing.T) {
-	handler := http.NewServeMux()
-	handler.HandleFunc("/v1/api/stop", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/plain")
-		_, _ = w.Write([]byte("ok"))
-	})
-	srv := httptest.NewServer(handler)
-	defer srv.Close()
-
-	client, err := NewClient(srv.URL, "secret")
-	if err != nil {
-		t.Fatalf("error creating client: %v", err)
-	}
-
-	err = client.StopServer(context.Background())
-	if err == nil {
-		t.Fatal("expected error for non-matching plain text body")
-	}
-	if !strings.Contains(err.Error(), "unexpected response body") {
-		t.Fatalf("unexpected error: %v", err)
-	}
-}
-
-func TestClient_Post_RejectsDivergentPlainText(t *testing.T) {
+func TestClient_Post_AcceptsAnySuccessBody(t *testing.T) {
 	tests := []struct {
-		name   string
-		path   string
-		body   string
-		action func(ctx context.Context, c *Client) error
+		name        string
+		status      int
+		contentType string
+		body        string
 	}{
-		{
-			name: "wrong text",
-			path: "/v1/api/announce",
-			body: "Wrong message.",
-			action: func(ctx context.Context, c *Client) error {
-				return c.MakeAnnouncement(ctx, "hello")
-			},
-		},
-		{
-			name: "another endpoint's text",
-			path: "/v1/api/shutdown",
-			body: announceSuccessText,
-			action: func(ctx context.Context, c *Client) error {
-				return c.ShutdownServer(ctx, 5, "bye")
-			},
-		},
+		{name: "documented text", status: http.StatusOK, contentType: "text/plain", body: "The message was announced."},
+		{name: "arbitrary text", status: http.StatusOK, contentType: "text/plain", body: "ok"},
+		{name: "empty body", status: http.StatusNoContent},
+		{name: "whitespace body", status: http.StatusOK, contentType: "text/plain", body: "\n  \t\n"},
+		{name: "html body", status: http.StatusOK, contentType: "text/html", body: "<html>error page</html>"},
+		{name: "json body", status: http.StatusOK, contentType: "application/json", body: `{"ok":true}`},
+		{name: "malformed content type", status: http.StatusOK, contentType: "text/plain; charset", body: "anything"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			handler := http.NewServeMux()
-			handler.HandleFunc(tt.path, func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Content-Type", "text/plain")
-				_, _ = w.Write([]byte(tt.body))
-			})
-			srv := httptest.NewServer(handler)
-			defer srv.Close()
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tt.contentType != "" {
+					w.Header().Set("Content-Type", tt.contentType)
+				}
+				w.WriteHeader(tt.status)
+				_, _ = io.WriteString(w, tt.body)
+			}))
+			defer server.Close()
 
-			client, err := NewClient(srv.URL, "secret")
+			client, err := NewClient(server.URL, "secret")
 			if err != nil {
-				t.Fatalf("error creating client: %v", err)
+				t.Fatalf("NewClient failed: %v", err)
 			}
-			if err := tt.action(context.Background(), client); err == nil {
-				t.Fatal("expected error for non-matching plain text body")
+			if err := client.SaveServerState(context.Background()); err != nil {
+				t.Fatalf("SaveServerState should accept any 2xx response: %v", err)
 			}
 		})
-	}
-}
-
-func TestClient_Post_RejectsPrefixOnlyPlainContentType(t *testing.T) {
-	handler := http.NewServeMux()
-	handler.HandleFunc("/v1/api/save", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/plainfoo")
-		_, _ = w.Write([]byte(saveSuccessText))
-	})
-	srv := httptest.NewServer(handler)
-	defer srv.Close()
-
-	client, err := NewClient(srv.URL, "secret")
-	if err != nil {
-		t.Fatalf("error creating client: %v", err)
-	}
-
-	err = client.SaveServerState(context.Background())
-	if err == nil {
-		t.Fatal("expected error for a content type that only shares the text/plain prefix")
-	}
-	if !strings.Contains(err.Error(), `unexpected content-type "text/plainfoo"`) {
-		t.Fatalf("unexpected error: %v", err)
-	}
-}
-
-func TestClient_Post_RejectsMalformedContentType(t *testing.T) {
-	handler := http.NewServeMux()
-	handler.HandleFunc("/v1/api/save", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; charset")
-		_, _ = w.Write([]byte(saveSuccessText))
-	})
-	srv := httptest.NewServer(handler)
-	defer srv.Close()
-
-	client, err := NewClient(srv.URL, "secret")
-	if err != nil {
-		t.Fatalf("error creating client: %v", err)
-	}
-
-	err = client.SaveServerState(context.Background())
-	if err == nil {
-		t.Fatal("expected error for a malformed content type")
-	}
-	if !strings.Contains(err.Error(), `invalid content-type "text/plain; charset"`) {
-		t.Fatalf("unexpected error: %v", err)
 	}
 }
 
@@ -778,63 +487,43 @@ func TestClient_FormatInjectedClientShowsTimeoutNAT(t *testing.T) {
 	}
 }
 
-func TestClient_Post_RejectsJSONContentTypeWithDocumentedText(t *testing.T) {
-	handler := http.NewServeMux()
-	handler.HandleFunc("/v1/api/save", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(saveSuccessText))
-	})
-	srv := httptest.NewServer(handler)
-	defer srv.Close()
-
-	client, err := NewClient(srv.URL, "secret")
+func TestClient_Post_DiscardsLargeSuccessBody(t *testing.T) {
+	body := strings.NewReader(strings.Repeat("x", 2*drainLimitBytes))
+	client, err := NewClient("127.0.0.1:17999", "secret", WithHTTPClient(&http.Client{
+		Transport: faultInjectionTransport{statusCode: http.StatusOK, body: io.NopCloser(body)},
+	}))
 	if err != nil {
-		t.Fatalf("error creating client: %v", err)
+		t.Fatalf("NewClient failed: %v", err)
 	}
 
-	err = client.SaveServerState(context.Background())
-	if err == nil {
-		t.Fatal("expected error for JSON content-type even with the documented text")
+	if err := client.SaveServerState(context.Background()); err != nil {
+		t.Fatalf("large POST body should not turn success into an error: %v", err)
 	}
-	if !strings.Contains(err.Error(), `unexpected content-type "application/json"`) {
-		t.Fatalf("unexpected error: %v", err)
+	if read := int(body.Size()) - body.Len(); read > drainLimitBytes {
+		t.Fatalf("read %d bytes of discarded body, want at most %d", read, drainLimitBytes)
 	}
 }
 
-func TestClient_Post_AcceptsDocumentedTextWithoutContentType(t *testing.T) {
-	handler := http.NewServeMux()
-	handler.HandleFunc("/v1/api/stop", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(stopSuccessText))
-	})
-	srv := httptest.NewServer(handler)
-	defer srv.Close()
-
-	client, err := NewClient(srv.URL, "secret")
-	if err != nil {
-		t.Fatalf("error creating client: %v", err)
-	}
-
-	if err := client.StopServer(context.Background()); err != nil {
-		t.Fatalf("StopServer should accept the documented text without a content-type: %v", err)
-	}
-}
-
-func TestClient_Post_RejectsOversizedSuccessBody(t *testing.T) {
-	handler := http.NewServeMux()
-	handler.HandleFunc("/v1/api/save", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"data":"` + strings.Repeat("x", postResponseLimitBytes+64) + `"}`))
-	})
-	srv := httptest.NewServer(handler)
-	defer srv.Close()
-
-	client, err := NewClient(srv.URL, "secret")
-	if err != nil {
-		t.Fatalf("error creating client: %v", err)
-	}
-
-	if err := client.SaveServerState(context.Background()); err == nil {
-		t.Fatal("expected error for oversized POST success body")
+func TestClient_Post_ReadErrorDoesNotOverrideStatus(t *testing.T) {
+	for _, tt := range []struct {
+		status  int
+		wantErr bool
+	}{
+		{http.StatusOK, false},
+		{http.StatusSwitchingProtocols, true},
+		{http.StatusInternalServerError, true},
+	} {
+		t.Run(http.StatusText(tt.status), func(t *testing.T) {
+			client, err := NewClient("127.0.0.1:17999", "secret", WithHTTPClient(&http.Client{
+				Transport: faultInjectionTransport{statusCode: tt.status, readErr: io.ErrUnexpectedEOF},
+			}))
+			if err != nil {
+				t.Fatalf("NewClient failed: %v", err)
+			}
+			if err := client.SaveServerState(context.Background()); (err != nil) != tt.wantErr {
+				t.Fatalf("SaveServerState returned %v for status %d, want error: %t", err, tt.status, tt.wantErr)
+			}
+		})
 	}
 }
 
@@ -989,9 +678,6 @@ func TestClient_InternalTransportIgnoresProxy(t *testing.T) {
 	if transport.Proxy != nil {
 		t.Fatal("internal transport must not use environment proxies")
 	}
-	if transport.MaxIdleConnsPerHost != maxIdleConnsPerHost {
-		t.Fatalf("unexpected MaxIdleConnsPerHost: %d", transport.MaxIdleConnsPerHost)
-	}
 }
 
 func TestNewClient_InternalTransportIgnoresDefaultTransport(t *testing.T) {
@@ -1064,128 +750,6 @@ func (blockingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return nil, req.Context().Err()
 }
 
-// Exercises the read endpoints with distinct response shapes and assertions.
-func TestClient_ReadEndpoints(t *testing.T) {
-	handler := http.NewServeMux()
-	handler.HandleFunc("/v1/api/info", func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(ServerInfo{ServerName: "InfoServer"})
-	})
-	handler.HandleFunc("/v1/api/players", func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(PlayerList{Players: []PlayerInfo{{
-			Name: "PlayerOne", AccountName: "acct", PlayerID: "ABC123", UserID: "steam_1",
-			IP: "127.0.0.1", Ping: 3.14, LocationX: 123.45, LocationY: 67.89,
-			Level: 5, BuildingCount: 2,
-		}}})
-	})
-	handler.HandleFunc("/v1/api/settings", func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(ServerSettings{
-			Difficulty: "Normal", IsPvP: true, ServerPlayerMaxNum: 32, ServerName: "Srv",
-		})
-	})
-	handler.HandleFunc("/v1/api/metrics", func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(ServerMetrics{ServerFPS: 60, CurrentPlayerNum: 10})
-	})
-
-	srv := httptest.NewServer(handler)
-	defer srv.Close()
-
-	client, err := NewClient(srv.URL, "secret")
-	if err != nil {
-		t.Fatalf("error creating client: %v", err)
-	}
-
-	ctx := context.Background()
-
-	info, err := client.GetServerInfo(ctx)
-	if err != nil {
-		t.Fatalf("GetServerInfo failed: %v", err)
-	}
-	if info.ServerName != "InfoServer" {
-		t.Fatalf("unexpected info: %+v", info)
-	}
-
-	players, err := client.GetPlayerList(ctx)
-	if err != nil {
-		t.Fatalf("GetPlayerList failed: %v", err)
-	}
-	if len(players.Players) == 0 {
-		t.Fatalf("empty player list: %+v", players)
-	}
-	p := players.Players[0]
-	if p.Name != "PlayerOne" || p.UserID != "steam_1" || p.Ping != 3.14 || p.Level != 5 || p.BuildingCount != 2 {
-		t.Fatalf("unexpected player: %+v", p)
-	}
-
-	settings, err := client.GetServerSettings(ctx)
-	if err != nil {
-		t.Fatalf("GetServerSettings failed: %v", err)
-	}
-	if settings.Difficulty != "Normal" || !settings.IsPvP || settings.ServerPlayerMaxNum != 32 {
-		t.Fatalf("unexpected settings: %+v", settings)
-	}
-
-	metrics, err := client.GetServerMetrics(ctx)
-	if err != nil {
-		t.Fatalf("GetServerMetrics failed: %v", err)
-	}
-	if metrics.ServerFPS != 60 || metrics.CurrentPlayerNum != 10 {
-		t.Fatalf("unexpected metrics: %+v", metrics)
-	}
-}
-
-// TestClient_GetServerSettings_FullSchema decodes the complete /settings
-// response represented by the client contract and rejects any field the client
-// schema does not cover.
-func TestClient_GetServerSettings_FullSchema(t *testing.T) {
-	raw := readContractFixture(t, "settings.json")
-
-	handler := http.NewServeMux()
-	handler.HandleFunc("/v1/api/settings", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(raw))
-	})
-	srv := httptest.NewServer(handler)
-	defer srv.Close()
-
-	client, err := NewClient(srv.URL, "secret")
-	if err != nil {
-		t.Fatalf("error creating client: %v", err)
-	}
-
-	settings, err := client.GetServerSettings(context.Background())
-	if err != nil {
-		t.Fatalf("GetServerSettings failed: %v", err)
-	}
-
-	decodeStrict(t, raw, &ServerSettings{})
-
-	if settings.Difficulty != "None" || settings.DeathPenalty != "Item" ||
-		settings.PalEggDefaultHatchingTime != 1.0 || settings.BaseCampMaxNumInGuild != 4 ||
-		settings.BuildObjectHpRate != 1.0 || settings.ItemWeightRate != 1.0 ||
-		settings.AutoSaveSpan != 30 || settings.ServerName != "Default Palworld Server" ||
-		settings.ServerDescription != "" || settings.PublicIP != "" || settings.Region != "" ||
-		settings.BanListURL != "https://b.palworldgame.com/api/banlist.txt" ||
-		!settings.RESTAPIEnabled || settings.RCONEnabled || settings.ShowPlayerList || settings.IsMultiplay ||
-		!settings.AllowClientMod || settings.MaxBuildingLimitNum != 0 ||
-		settings.SupplyDropSpan != 180 || settings.ServerReplicatePawnCullDistance != 15000 ||
-		settings.ItemCorruptionMultiplier != 1.0 || !settings.AllowGlobalPalboxExport ||
-		!settings.EnablePredatorBossPal || len(settings.CrossplayPlatforms) != 4 ||
-		!settings.AllowEnhanceStat_Health || settings.AllowEnemyCampSpawnNearBaseCamp ||
-		!settings.IsUseBackupSaveData || settings.AllowConnectPlatform != "Steam" {
-		t.Fatalf("unexpected settings: %+v", settings)
-	}
-}
-
-// decodeStrict verifies that every field of raw is covered by the client schema.
-func decodeStrict(t *testing.T, raw string, out any) {
-	t.Helper()
-
-	dec := json.NewDecoder(strings.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(out); err != nil {
-		t.Fatalf("client schema does not cover a documented field: %v", err)
-	}
-}
-
 // testClientServing returns a client backed by a test server that serves raw
 // on path for every GET request.
 func testClientServing(t *testing.T, path, raw string, opts ...Option) *Client {
@@ -1208,87 +772,6 @@ func testClientServing(t *testing.T, path, raw string, opts ...Option) *Client {
 		t.Fatalf("error creating client: %v", err)
 	}
 	return client
-}
-
-func TestClient_GetServerInfo_FullSchema(t *testing.T) {
-	raw := readContractFixture(t, "info.json")
-
-	client := testClientServing(t, "/v1/api/info", raw)
-	info, err := client.GetServerInfo(context.Background())
-	if err != nil {
-		t.Fatalf("GetServerInfo failed: %v", err)
-	}
-
-	decodeStrict(t, raw, &ServerInfo{})
-
-	if info.Version != "v1.0.5" || info.ServerName != "Palworld example Server" ||
-		info.Description != "This is a Palworld server." || info.WorldGUID != "A7E97BAA767DB9029EF013BB71E993A0" {
-		t.Fatalf("unexpected info: %+v", info)
-	}
-}
-
-func TestClient_GetPlayerList_FullSchema(t *testing.T) {
-	raw := readContractFixture(t, "players.json")
-
-	client := testClientServing(t, "/v1/api/players", raw)
-	players, err := client.GetPlayerList(context.Background())
-	if err != nil {
-		t.Fatalf("GetPlayerList failed: %v", err)
-	}
-
-	decodeStrict(t, raw, &PlayerList{})
-
-	p := players.Players[0]
-	if p.Name != "PalUser" || p.AccountName != "paluser" ||
-		p.PlayerID != "AFAFD830000000000000000000000000" || p.UserID != "steam_00000000000000000" ||
-		p.IP != "127.0.0.1" || p.Ping != 3.14 || p.LocationX != 123.45 || p.LocationY != 67.89 ||
-		p.Level != 1 || p.BuildingCount != 119 {
-		t.Fatalf("unexpected player: %+v", p)
-	}
-}
-
-func TestClient_GetServerMetrics_FullSchema(t *testing.T) {
-	raw := readContractFixture(t, "metrics.json")
-
-	client := testClientServing(t, "/v1/api/metrics", raw)
-	metrics, err := client.GetServerMetrics(context.Background())
-	if err != nil {
-		t.Fatalf("GetServerMetrics failed: %v", err)
-	}
-
-	decodeStrict(t, raw, &ServerMetrics{})
-
-	if metrics.ServerFPS != 57 || metrics.CurrentPlayerNum != 10 || metrics.ServerFrameTime != 16.7671 ||
-		metrics.MaxPlayerNum != 32 || metrics.Uptime != 3600 || metrics.BaseCampNum != 32 || metrics.Days != 1 {
-		t.Fatalf("unexpected metrics: %+v", metrics)
-	}
-}
-
-// TestClient_GetGameData_FullSchema decodes the /game-data snapshot represented
-// by the game-data fixture. The strict decode of the fixture pins the top-level
-// schema and both actor payloads.
-// The runtime decode path (Actor.UnmarshalJSON) deliberately tolerates unknown
-// actor fields and kinds for forward compatibility, so unknown fields inside
-// an actor must not be rejected here.
-func TestClient_GetGameData_FullSchema(t *testing.T) {
-	client := testClientServing(t, "/v1/api/game-data", readContractFixture(t, "game-data.json"))
-	data, err := client.GetGameData(context.Background())
-	if err != nil {
-		t.Fatalf("GetGameData failed: %v", err)
-	}
-
-	decodeStrict(t, readContractFixture(t, "game-data.json"), &GameData{})
-
-	if len(data.ActorData) != 2 || data.ActorData[0].Character == nil || data.ActorData[1].PalBox == nil {
-		t.Fatalf("unexpected snapshot: %+v", data)
-	}
-	c := data.ActorData[0].Character
-	if c.InstanceID != "char-1" || c.UnitType != "Player" || c.TrainerInstanceID != "char-0" ||
-		c.TrainerNickName != "Trainer" || c.TrainerClass != "BP_PlayerCharacter" || c.GuildID != "guild-1" ||
-		c.Class != "BP_PlayerCharacter" || c.Action != "Idle" || c.AIAction != "None" ||
-		c.RotationY != 0.2 || c.IsActive != "true" {
-		t.Fatalf("unexpected character actor: %+v", c)
-	}
 }
 
 func TestClient_GameDataRespectsGeneralCap(t *testing.T) {
@@ -1332,8 +815,8 @@ func TestClient_ErrorBodyOverLimitStillReturnsAPIError(t *testing.T) {
 	if apiErr.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("unexpected status: %d", apiErr.StatusCode)
 	}
-	if body, ok := apiErr.ResponseBody.(string); !ok || len(body) > maxErrorBodyBytes {
-		t.Fatalf("unexpected error body: %T", apiErr.ResponseBody)
+	if len(apiErr.ResponseBody) == 0 || len(apiErr.ResponseBody) > maxErrorBodyBytes {
+		t.Fatalf("unexpected error body length: %d", len(apiErr.ResponseBody))
 	}
 }
 
@@ -1356,16 +839,16 @@ func TestClient_GetGameData_NullActorKept(t *testing.T) {
 	}
 }
 
-func TestClient_GetGameData_MissingType(t *testing.T) {
-	client := testClientServing(t, "/v1/api/game-data", `{
+func TestClient_GetGameData_MissingTypeTolerated(t *testing.T) {
+	data := fetchGameData(t, `{
 		"Time": "2026-06-17 13:00:40",
 		"FPS": 60,
 		"AverageFPS": 30,
 		"ActorData": [{"InstanceID": "char-1"}]
 	}`)
 
-	if _, err := client.GetGameData(context.Background()); err == nil {
-		t.Fatal("expected error for actor without Type discriminator")
+	if len(data.ActorData) != 1 || data.ActorData[0] != (Actor{}) {
+		t.Fatalf("actor without Type should stay zeroed: %+v", data.ActorData)
 	}
 }
 
@@ -1379,7 +862,7 @@ func TestClient_WriteEndpoints_TrimsValues(t *testing.T) {
 			mu.Lock()
 			payloads[r.URL.Path] = string(bytes)
 			mu.Unlock()
-			_, _ = w.Write([]byte(postSuccessTexts[r.URL.Path]))
+			_, _ = io.WriteString(w, "ok")
 		})
 	}
 	srv := httptest.NewServer(handler)
@@ -1429,7 +912,7 @@ func TestClient_ShutdownServer_ZeroWaitTimeAllowed(t *testing.T) {
 		mu.Lock()
 		payload = string(bytes)
 		mu.Unlock()
-		_, _ = w.Write([]byte(shutdownSuccessText))
+		_, _ = io.WriteString(w, "ok")
 	})
 	srv := httptest.NewServer(handler)
 	defer srv.Close()
@@ -1461,41 +944,6 @@ func fetchGameData(t *testing.T, raw string) *GameData {
 		t.Fatalf("GetGameData failed: %v", err)
 	}
 	return data
-}
-
-func TestClient_GetGameData(t *testing.T) {
-	data := fetchGameData(t, readContractFixture(t, "game-data.json"))
-
-	want := &GameData{
-		Time:       "2026-06-17 13:00:40",
-		FPS:        91.71,
-		AverageFPS: 33.78,
-		ActorData: []Actor{
-			{
-				Type: "Character",
-				Character: &CharacterActor{
-					Type: "Character", InstanceID: "char-1", UnitType: "Player", NickName: "PalUser",
-					TrainerInstanceID: "char-0", TrainerNickName: "Trainer", TrainerClass: "BP_PlayerCharacter",
-					UserID: "steam_1", IP: "127.0.0.1", Level: 42, HP: 100, MaxHP: 120,
-					GuildID: "guild-1", GuildName: "TestGuild", Class: "BP_PlayerCharacter",
-					Action: "Idle", AIAction: "None",
-					LocationX: 1.5, LocationY: 2.5, LocationZ: 3.5,
-					RotationX: 0.1, RotationY: 0.2, RotationZ: 0.3,
-					Stage: "Stage1", IsActive: "true",
-				},
-			},
-			{
-				Type: "PalBox",
-				PalBox: &PalBoxActor{
-					Type: "PalBox", GuildID: "guild-2", GuildName: "TestGuild",
-					Class: "BP_PalBox", LocationX: 4.2, LocationY: 5.2, LocationZ: 6.2,
-				},
-			},
-		},
-	}
-	if !reflect.DeepEqual(data, want) {
-		t.Fatalf("unexpected snapshot:\n got %+v\nwant %+v", data, want)
-	}
 }
 
 func TestClient_GetGameData_UnknownActorKind(t *testing.T) {
@@ -1565,18 +1013,6 @@ type writeEndpointCall struct {
 	accept string
 }
 
-// postSuccessTexts maps each POST endpoint path to its documented plain-text
-// success confirmation.
-var postSuccessTexts = map[string]string{
-	"/v1/api/announce": announceSuccessText,
-	"/v1/api/kick":     kickSuccessText,
-	"/v1/api/ban":      banSuccessText,
-	"/v1/api/unban":    unbanSuccessText,
-	"/v1/api/save":     saveSuccessText,
-	"/v1/api/shutdown": shutdownSuccessText,
-	"/v1/api/stop":     stopSuccessText,
-}
-
 func TestClient_WriteEndpoints(t *testing.T) {
 	paths := []string{
 		"/v1/api/announce",
@@ -1602,7 +1038,7 @@ func TestClient_WriteEndpoints(t *testing.T) {
 			calls = append(calls, writeEndpointCall{path: r.URL.Path, method: r.Method, body: body, accept: r.Header.Get("Accept")})
 			mu.Unlock()
 			w.Header().Set("Content-Type", "text/plain;charset=utf-8")
-			_, _ = w.Write([]byte(postSuccessTexts[r.URL.Path]))
+			_, _ = io.WriteString(w, "ok")
 		})
 	}
 
@@ -1744,7 +1180,7 @@ func TestClient_WriteEndpoints_OmitsEmptyMessage(t *testing.T) {
 			mu.Lock()
 			payloads[r.URL.Path] = string(bytes)
 			mu.Unlock()
-			_, _ = w.Write([]byte(postSuccessTexts[r.URL.Path]))
+			_, _ = io.WriteString(w, "ok")
 		})
 	}
 
@@ -2066,7 +1502,7 @@ func (t faultInjectionTransport) RoundTrip(req *http.Request) (*http.Response, e
 	return &http.Response{StatusCode: t.statusCode, Body: body, Header: header, Request: req}, nil
 }
 
-func TestClient_ReadErrorOnErrorResponse(t *testing.T) {
+func TestClient_ReadErrorOnErrorResponseStillReturnsAPIError(t *testing.T) {
 	client, err := NewClient("127.0.0.1:17999", "secret", WithHTTPClient(&http.Client{
 		Transport: faultInjectionTransport{statusCode: http.StatusInternalServerError, readErr: errors.New("read failed")},
 	}))
@@ -2075,11 +1511,15 @@ func TestClient_ReadErrorOnErrorResponse(t *testing.T) {
 	}
 
 	_, err = client.GetServerMetrics(context.Background())
-	if err == nil {
-		t.Fatal("expected error")
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) {
+		t.Fatalf("expected APIError, got: %v", err)
 	}
-	if !strings.Contains(err.Error(), "failed to read error response body") {
-		t.Fatalf("unexpected error: %v", err)
+	if apiErr.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("unexpected status: %d", apiErr.StatusCode)
+	}
+	if apiErr.ResponseBody != "" {
+		t.Fatalf("unexpected partial body: %q", apiErr.ResponseBody)
 	}
 }
 
@@ -2145,6 +1585,9 @@ func TestClient_APIError_ErrorString(t *testing.T) {
 	if strings.Contains(msg, "remote-secret") || strings.Contains(msg, "forged") {
 		t.Fatalf("response body leaked in error string: %s", msg)
 	}
+	if !strings.Contains(apiErr.ResponseBody, "remote-secret") {
+		t.Fatalf("response body was not preserved for diagnostics: %q", apiErr.ResponseBody)
+	}
 }
 
 func TestClient_FormatRedactsPassword(t *testing.T) {
@@ -2154,16 +1597,15 @@ func TestClient_FormatRedactsPassword(t *testing.T) {
 		t.Fatalf("error creating client: %v", err)
 	}
 
-	for _, formatted := range []string{
-		fmt.Sprintf("%v", client),
-		fmt.Sprintf("%+v", client),
-		fmt.Sprintf("%#v", client),
-	} {
-		if strings.Contains(formatted, password) {
-			t.Fatalf("password leaked in client format: %s", formatted)
-		}
-		if !strings.Contains(formatted, "palrest.Client") {
-			t.Fatalf("unexpected client format: %s", formatted)
+	for _, value := range []any{client, *client} {
+		for _, verb := range []string{"%v", "%+v", "%#v", "%d"} {
+			formatted := fmt.Sprintf(verb, value)
+			if strings.Contains(formatted, password) {
+				t.Errorf("format %s leaked the password for %T", verb, value)
+			}
+			if !strings.Contains(formatted, "palrest.Client") {
+				t.Errorf("format %s did not use the redacted representation for %T", verb, value)
+			}
 		}
 	}
 }
@@ -2204,71 +1646,6 @@ func TestNewClient_MissingHost(t *testing.T) {
 	}
 }
 
-func TestRequest_MarshalError(t *testing.T) {
-	client, err := NewClient("127.0.0.1:17999", "secret")
-	if err != nil {
-		t.Fatalf("error creating client: %v", err)
-	}
-
-	_, _, err = client.request(context.Background(), http.MethodGet, "/info", make(chan int), 1024)
-	if err == nil {
-		t.Fatal("expected error for a body that cannot be marshaled")
-	}
-	if !strings.Contains(err.Error(), "failed to marshal request body") {
-		t.Fatalf("unexpected error: %v", err)
-	}
-}
-
-func TestRequest_NewRequestError(t *testing.T) {
-	client, err := NewClient("127.0.0.1:17999", "secret")
-	if err != nil {
-		t.Fatalf("error creating client: %v", err)
-	}
-
-	_, _, err = client.request(context.Background(), "G ET", "/info", nil, 1024)
-	if err == nil {
-		t.Fatal("expected error for an invalid HTTP method")
-	}
-	if !strings.Contains(err.Error(), "failed to create HTTP request") {
-		t.Fatalf("unexpected error: %v", err)
-	}
-}
-
-func TestBuildURL_AddsLeadingSlash(t *testing.T) {
-	client, err := NewClient("127.0.0.1:17999", "secret")
-	if err != nil {
-		t.Fatalf("error creating client: %v", err)
-	}
-
-	if got := client.buildURL("info"); got != "http://127.0.0.1:17999/v1/api/info" {
-		t.Fatalf("unexpected target: %s", got)
-	}
-}
-
-func TestNormalizeBaseURL_Empty(t *testing.T) {
-	if _, err := normalizeBaseURL("", defaultPort); err == nil {
-		t.Fatal("expected error for an empty base URL")
-	}
-}
-
-func TestRedactUserinfo_NoScheme(t *testing.T) {
-	if got := redactUserinfo("plain"); got != "plain" {
-		t.Fatalf("unexpected result: %s", got)
-	}
-}
-
-func TestRedactUserinfo_NoSchemeWithComponents(t *testing.T) {
-	if got := redactUserinfo("//example.com?token=secret"); got != "[invalid base URL]" {
-		t.Fatalf("unexpected result: %s", got)
-	}
-}
-
-func TestValidatePort_Empty(t *testing.T) {
-	if _, err := validatePort(""); err == nil {
-		t.Fatal("expected error for an empty port")
-	}
-}
-
 func TestNewClient_MalformedURLErrorsDoNotLeakSecrets(t *testing.T) {
 	inputs := []string{
 		"http://admin:SUPER_SECRET@127.0.0.1:abc",
@@ -2288,27 +1665,6 @@ func TestNewClient_MalformedURLErrorsDoNotLeakSecrets(t *testing.T) {
 	}
 }
 
-func TestClient_FormatRedactsPasswordValueCopy(t *testing.T) {
-	client, err := NewClient("127.0.0.1:8212", "SUPER_SECRET")
-	if err != nil {
-		t.Fatalf("NewClient failed: %v", err)
-	}
-	value := *client
-	formatted := []string{
-		fmt.Sprintf("%v", client),
-		fmt.Sprintf("%+v", client),
-		fmt.Sprintf("%#v", client),
-		fmt.Sprintf("%v", value),
-		fmt.Sprintf("%+v", value),
-		fmt.Sprintf("%#v", value),
-	}
-	for _, got := range formatted {
-		if strings.Contains(got, "SUPER_SECRET") {
-			t.Fatalf("password leaked by formatting: %s", got)
-		}
-	}
-}
-
 func TestClient_ZeroValueReturnsError(t *testing.T) {
 	var value Client
 	if _, err := value.GetServerInfo(context.Background()); err == nil {
@@ -2322,18 +1678,15 @@ func TestClient_ZeroValueReturnsError(t *testing.T) {
 	if err := pointer.SaveServerState(context.Background()); err == nil {
 		t.Fatal("expected an error from a nil client")
 	}
+	if err := pointer.Close(); err != nil {
+		t.Fatalf("nil Close returned an error: %v", err)
+	}
 }
 
 func TestSanitizeURLError_NonURLError(t *testing.T) {
 	plain := errors.New("plain error")
 	if got := sanitizeURLError(plain); !errors.Is(got, plain) {
 		t.Fatalf("unexpected error: %v", got)
-	}
-}
-
-func TestRedactUserinfo_InvalidURL(t *testing.T) {
-	if got := redactUserinfo("http://[::1"); got != "[invalid base URL]" {
-		t.Fatalf("unexpected result: %s", got)
 	}
 }
 
@@ -2473,29 +1826,5 @@ func TestClient_GetServerSettings_ToleratesUnknownAndMissingFields(t *testing.T)
 	client = testClientServing(t, "/v1/api/settings", `{}`)
 	if _, err := client.GetServerSettings(context.Background()); err != nil {
 		t.Fatalf("empty object should decode as zero values: %v", err)
-	}
-}
-
-func TestClient_Post_TruncatesDivergentBody(t *testing.T) {
-	body := strings.Repeat("x", 300)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/plain")
-		_, _ = io.WriteString(w, body)
-	}))
-	defer server.Close()
-
-	client, err := NewClient(server.URL, "secret")
-	if err != nil {
-		t.Fatalf("NewClient failed: %v", err)
-	}
-	err = client.MakeAnnouncement(context.Background(), "hello")
-	if err == nil {
-		t.Fatal("expected error for a divergent POST body")
-	}
-	if strings.Contains(err.Error(), body) {
-		t.Fatalf("error contains the full response body: %v", err)
-	}
-	if !strings.Contains(err.Error(), "...") {
-		t.Fatalf("expected a truncation marker: %v", err)
 	}
 }

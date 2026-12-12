@@ -23,15 +23,13 @@ const (
 )
 
 type contractEndpoint struct {
-	name                string
-	method              string
-	path                string
-	requestBody         string
-	responseBody        string
-	responseContentType string
-	errorStatuses       []int
-	invoke              func(*Client) error
-	check               func(*testing.T, *Client)
+	name          string
+	method        string
+	path          string
+	requestBody   string
+	responseBody  string
+	errorStatuses []int
+	invoke        func(*Client) (any, error)
 }
 
 func TestRESTContract_Success(t *testing.T) {
@@ -44,11 +42,16 @@ func TestRESTContract_Success(t *testing.T) {
 			if err != nil {
 				t.Fatalf("NewClient failed: %v", err)
 			}
-			if err := endpoint.invoke(client); err != nil {
+			result, err := endpoint.invoke(client)
+			if err != nil {
 				t.Fatalf("endpoint failed: %v", err)
 			}
-			if endpoint.check != nil {
-				endpoint.check(t, client)
+			if endpoint.method == http.MethodGet {
+				got, err := json.Marshal(result)
+				if err != nil {
+					t.Fatalf("encode response: %v", err)
+				}
+				assertContractJSON(t, endpoint.name+" response", got, []byte(endpoint.responseBody))
 			}
 		})
 	}
@@ -75,7 +78,7 @@ func assertContractError(t *testing.T, endpoint contractEndpoint, status int) {
 	if err != nil {
 		t.Fatalf("NewClient failed: %v", err)
 	}
-	err = endpoint.invoke(client)
+	_, err = endpoint.invoke(client)
 	if err == nil {
 		t.Fatalf("expected status %d error", status)
 	}
@@ -93,74 +96,63 @@ func assertContractError(t *testing.T, endpoint contractEndpoint, status int) {
 	if apiErr.Path != endpoint.path {
 		t.Errorf("unexpected path: got %q, want %q", apiErr.Path, endpoint.path)
 	}
-	if apiErr.ResponseBody == nil {
-		t.Error("expected a decoded error response body")
+	if apiErr.ResponseBody == "" {
+		t.Error("expected an error response body")
 	}
 }
 
 func contractEndpoints(t *testing.T) []contractEndpoint {
 	t.Helper()
 
-	postResponses := readContractResponses(t)
-	endpoints := []contractEndpoint{
+	return []contractEndpoint{
 		{
-			name:                "info",
-			method:              http.MethodGet,
-			path:                "/info",
-			responseBody:        readContractFixture(t, "info.json"),
-			responseContentType: "application/json",
-			errorStatuses:       []int{http.StatusBadRequest, http.StatusUnauthorized},
-			invoke: func(client *Client) error {
-				_, err := client.GetServerInfo(context.Background())
-				return err
+			name:          "info",
+			method:        http.MethodGet,
+			path:          "/info",
+			responseBody:  readContractFixture(t, "info.json"),
+			errorStatuses: []int{http.StatusBadRequest, http.StatusUnauthorized},
+			invoke: func(client *Client) (any, error) {
+				return client.GetServerInfo(context.Background())
 			},
 		},
 		{
-			name:                "players",
-			method:              http.MethodGet,
-			path:                "/players",
-			responseBody:        readContractFixture(t, "players.json"),
-			responseContentType: "application/json",
-			errorStatuses:       []int{http.StatusBadRequest, http.StatusUnauthorized},
-			invoke: func(client *Client) error {
-				_, err := client.GetPlayerList(context.Background())
-				return err
+			name:          "players",
+			method:        http.MethodGet,
+			path:          "/players",
+			responseBody:  readContractFixture(t, "players.json"),
+			errorStatuses: []int{http.StatusBadRequest, http.StatusUnauthorized},
+			invoke: func(client *Client) (any, error) {
+				return client.GetPlayerList(context.Background())
 			},
 		},
 		{
-			name:                "settings",
-			method:              http.MethodGet,
-			path:                "/settings",
-			responseBody:        readContractFixture(t, "settings.json"),
-			responseContentType: "application/json",
-			errorStatuses:       []int{http.StatusBadRequest, http.StatusUnauthorized},
-			invoke: func(client *Client) error {
-				_, err := client.GetServerSettings(context.Background())
-				return err
+			name:          "settings",
+			method:        http.MethodGet,
+			path:          "/settings",
+			responseBody:  readContractFixture(t, "settings.json"),
+			errorStatuses: []int{http.StatusBadRequest, http.StatusUnauthorized},
+			invoke: func(client *Client) (any, error) {
+				return client.GetServerSettings(context.Background())
 			},
 		},
 		{
-			name:                "metrics",
-			method:              http.MethodGet,
-			path:                "/metrics",
-			responseBody:        readContractFixture(t, "metrics.json"),
-			responseContentType: "application/json",
-			errorStatuses:       []int{http.StatusBadRequest, http.StatusUnauthorized},
-			invoke: func(client *Client) error {
-				_, err := client.GetServerMetrics(context.Background())
-				return err
+			name:          "metrics",
+			method:        http.MethodGet,
+			path:          "/metrics",
+			responseBody:  readContractFixture(t, "metrics.json"),
+			errorStatuses: []int{http.StatusBadRequest, http.StatusUnauthorized},
+			invoke: func(client *Client) (any, error) {
+				return client.GetServerMetrics(context.Background())
 			},
 		},
 		{
-			name:                "game-data",
-			method:              http.MethodGet,
-			path:                "/game-data",
-			responseBody:        readContractFixture(t, "game-data.json"),
-			responseContentType: "application/json",
-			errorStatuses:       []int{http.StatusUnauthorized},
-			invoke: func(client *Client) error {
-				_, err := client.GetGameData(context.Background())
-				return err
+			name:          "game-data",
+			method:        http.MethodGet,
+			path:          "/game-data",
+			responseBody:  readContractFixture(t, "game-data.json"),
+			errorStatuses: []int{http.StatusUnauthorized},
+			invoke: func(client *Client) (any, error) {
+				return client.GetGameData(context.Background())
 			},
 		},
 		{
@@ -168,10 +160,9 @@ func contractEndpoints(t *testing.T) []contractEndpoint {
 			method:        http.MethodPost,
 			path:          "/announce",
 			requestBody:   `{"message":"Server maintenance"}`,
-			responseBody:  postResponses["/announce"],
 			errorStatuses: []int{http.StatusBadRequest, http.StatusUnauthorized},
-			invoke: func(client *Client) error {
-				return client.MakeAnnouncement(context.Background(), "Server maintenance")
+			invoke: func(client *Client) (any, error) {
+				return nil, client.MakeAnnouncement(context.Background(), "Server maintenance")
 			},
 		},
 		{
@@ -179,10 +170,9 @@ func contractEndpoints(t *testing.T) []contractEndpoint {
 			method:        http.MethodPost,
 			path:          "/kick",
 			requestBody:   `{"userid":"steam_123","message":"Please reconnect"}`,
-			responseBody:  postResponses["/kick"],
 			errorStatuses: []int{http.StatusBadRequest, http.StatusUnauthorized},
-			invoke: func(client *Client) error {
-				return client.KickPlayer(context.Background(), "steam_123", "Please reconnect")
+			invoke: func(client *Client) (any, error) {
+				return nil, client.KickPlayer(context.Background(), "steam_123", "Please reconnect")
 			},
 		},
 		{
@@ -190,10 +180,9 @@ func contractEndpoints(t *testing.T) []contractEndpoint {
 			method:        http.MethodPost,
 			path:          "/ban",
 			requestBody:   `{"userid":"steam_123","message":"Rule violation"}`,
-			responseBody:  postResponses["/ban"],
 			errorStatuses: []int{http.StatusBadRequest, http.StatusUnauthorized},
-			invoke: func(client *Client) error {
-				return client.BanPlayer(context.Background(), "steam_123", "Rule violation")
+			invoke: func(client *Client) (any, error) {
+				return nil, client.BanPlayer(context.Background(), "steam_123", "Rule violation")
 			},
 		},
 		{
@@ -201,20 +190,18 @@ func contractEndpoints(t *testing.T) []contractEndpoint {
 			method:        http.MethodPost,
 			path:          "/unban",
 			requestBody:   `{"userid":"steam_123"}`,
-			responseBody:  postResponses["/unban"],
 			errorStatuses: []int{http.StatusBadRequest, http.StatusUnauthorized},
-			invoke: func(client *Client) error {
-				return client.UnbanPlayer(context.Background(), "steam_123")
+			invoke: func(client *Client) (any, error) {
+				return nil, client.UnbanPlayer(context.Background(), "steam_123")
 			},
 		},
 		{
 			name:          "save",
 			method:        http.MethodPost,
 			path:          "/save",
-			responseBody:  postResponses["/save"],
 			errorStatuses: []int{http.StatusBadRequest, http.StatusUnauthorized},
-			invoke: func(client *Client) error {
-				return client.SaveServerState(context.Background())
+			invoke: func(client *Client) (any, error) {
+				return nil, client.SaveServerState(context.Background())
 			},
 		},
 		{
@@ -222,78 +209,20 @@ func contractEndpoints(t *testing.T) []contractEndpoint {
 			method:        http.MethodPost,
 			path:          "/shutdown",
 			requestBody:   `{"waittime":30,"message":"Scheduled maintenance"}`,
-			responseBody:  postResponses["/shutdown"],
 			errorStatuses: []int{http.StatusBadRequest, http.StatusUnauthorized},
-			invoke: func(client *Client) error {
-				return client.ShutdownServer(context.Background(), 30, "Scheduled maintenance")
+			invoke: func(client *Client) (any, error) {
+				return nil, client.ShutdownServer(context.Background(), 30, "Scheduled maintenance")
 			},
 		},
 		{
 			name:          "stop",
 			method:        http.MethodPost,
 			path:          "/stop",
-			responseBody:  postResponses["/stop"],
 			errorStatuses: []int{http.StatusBadRequest, http.StatusUnauthorized},
-			invoke: func(client *Client) error {
-				return client.StopServer(context.Background())
+			invoke: func(client *Client) (any, error) {
+				return nil, client.StopServer(context.Background())
 			},
 		},
-	}
-
-	checks := map[string]func(*testing.T, *Client){
-		"info": func(t *testing.T, client *Client) {
-			got, err := client.GetServerInfo(context.Background())
-			if err != nil {
-				t.Fatalf("second request failed: %v", err)
-			}
-			assertContractResponse(t, got, "info.json")
-		},
-		"players": func(t *testing.T, client *Client) {
-			got, err := client.GetPlayerList(context.Background())
-			if err != nil {
-				t.Fatalf("second request failed: %v", err)
-			}
-			assertContractResponse(t, got, "players.json")
-		},
-		"settings": func(t *testing.T, client *Client) {
-			got, err := client.GetServerSettings(context.Background())
-			if err != nil {
-				t.Fatalf("second request failed: %v", err)
-			}
-			assertContractResponse(t, got, "settings.json")
-		},
-		"metrics": func(t *testing.T, client *Client) {
-			got, err := client.GetServerMetrics(context.Background())
-			if err != nil {
-				t.Fatalf("second request failed: %v", err)
-			}
-			assertContractResponse(t, got, "metrics.json")
-		},
-		"game-data": func(t *testing.T, client *Client) {
-			got, err := client.GetGameData(context.Background())
-			if err != nil {
-				t.Fatalf("second request failed: %v", err)
-			}
-			assertContractResponse(t, got, "game-data.json")
-		},
-	}
-	for i := range endpoints {
-		endpoints[i].check = checks[endpoints[i].name]
-	}
-	return endpoints
-}
-
-func assertContractResponse[T any](t *testing.T, got *T, fixture string) {
-	t.Helper()
-
-	var want T
-	decodeStrict(t, readContractFixture(t, fixture), &want)
-	var zero T
-	if reflect.DeepEqual(want, zero) {
-		t.Fatalf("fixture %s decoded to a zero value", fixture)
-	}
-	if !reflect.DeepEqual(*got, want) {
-		t.Fatalf("response mismatch for %s:\ngot:  %+v\nwant: %+v", fixture, *got, want)
 	}
 }
 
@@ -364,11 +293,11 @@ func writeContractResponse(w http.ResponseWriter, endpoint contractEndpoint, sta
 		_, _ = io.WriteString(w, `{"error":"request failed"}`)
 		return
 	}
-	if endpoint.responseContentType != "" {
-		w.Header().Set("Content-Type", endpoint.responseContentType)
-	} else if endpoint.method == http.MethodPost {
-		w.Header().Set("Content-Type", "text/plain")
+	if endpoint.method == http.MethodPost {
+		w.WriteHeader(http.StatusOK)
+		return
 	}
+	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	_, _ = io.WriteString(w, endpoint.responseBody)
 }
@@ -399,15 +328,4 @@ func readContractFixture(t *testing.T, name string) string {
 		t.Fatalf("read contract fixture %s: %v", path, err)
 	}
 	return strings.TrimSpace(string(data))
-}
-
-func readContractResponses(t *testing.T) map[string]string {
-	t.Helper()
-
-	var responses map[string]string
-	data := readContractFixture(t, "post-success.json")
-	if err := json.Unmarshal([]byte(data), &responses); err != nil {
-		t.Fatalf("decode POST response fixtures: %v", err)
-	}
-	return responses
 }

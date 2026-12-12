@@ -8,10 +8,8 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"mime"
 	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -32,25 +30,7 @@ const (
 	maxErrorBodyBytes = 1 << 10
 	drainLimitBytes   = 64 << 10
 
-	maxIdleConnsPerHost = 16
-
-	// postResponseLimitBytes caps success response bodies of POST endpoints;
-	// they are validated against the documented plain-text confirmation and
-	// never need the general cap.
-	postResponseLimitBytes = 4 << 10
-
 	userAgent = "palrest-go"
-)
-
-// Documented plain-text success confirmations of the POST endpoints.
-const (
-	announceSuccessText = "The message was announced."
-	kickSuccessText     = "The player was kicked."
-	banSuccessText      = "The player was banned."
-	unbanSuccessText    = "The player was unbanned."
-	saveSuccessText     = "Successfully saved the world."
-	shutdownSuccessText = "The server will shutdown."
-	stopSuccessText     = "The server force stopped."
 )
 
 // Option is a configuration function applied to the Client.
@@ -69,11 +49,13 @@ func WithTimeout(timeout time.Duration) Option {
 
 // WithMaxResponseBytes sets the maximum accepted GET response body size in
 // bytes. Larger GET responses fail with an error. Values <= 0 are ignored.
-// API error bodies retain their 1 KiB cap, and POST responses retain their
-// fixed 4 KiB cap. The default GET limit is 10 MiB.
+// API error bodies retain their 1 KiB cap. The default GET limit is 10 MiB.
 func WithMaxResponseBytes(maxBytes int) Option {
 	return func(c *Client) {
 		if maxBytes > 0 {
+			if maxBytes == math.MaxInt {
+				maxBytes = math.MaxInt - 1
+			}
 			c.maxBodyBytes = maxBytes
 		}
 	}
@@ -95,28 +77,8 @@ func WithHTTPClient(httpClient *http.Client) Option {
 }
 
 // ---------------------------------------------------------------------------
-// RESTClient interface & implementation
+// Client
 // ---------------------------------------------------------------------------
-
-// RESTClient defines the contract for interacting with the PalServer REST API.
-type RESTClient interface {
-	Close() error
-	GetServerInfo(ctx context.Context) (*ServerInfo, error)
-	GetPlayerList(ctx context.Context) (*PlayerList, error)
-	GetServerSettings(ctx context.Context) (*ServerSettings, error)
-	GetServerMetrics(ctx context.Context) (*ServerMetrics, error)
-	GetGameData(ctx context.Context) (*GameData, error)
-	MakeAnnouncement(ctx context.Context, message string) error
-	KickPlayer(ctx context.Context, userID, message string) error
-	BanPlayer(ctx context.Context, userID, message string) error
-	UnbanPlayer(ctx context.Context, userID string) error
-	SaveServerState(ctx context.Context) error
-	ShutdownServer(ctx context.Context, waitTime int, message string) error
-	StopServer(ctx context.Context) error
-}
-
-// Compile-time assertion that Client implements RESTClient.
-var _ RESTClient = (*Client)(nil)
 
 // Client is the typed HTTP client for the PalServer REST API. Basic auth is
 // always the fixed "admin" user; the constructor takes the REST API password.
@@ -131,15 +93,15 @@ type Client struct {
 }
 
 // APIError represents an HTTP response with status code 300 or greater
-// returned by the REST API. ResponseBody is best-effort decoded as JSON; when
-// decoding fails it contains trimmed raw text, and it is nil for an empty body.
-// Error bodies are capped at 1 KiB and are undocumented, so ResponseBody is
-// intended for diagnostics rather than stable application logic.
+// returned by the REST API. ResponseBody is the trimmed raw response body,
+// capped at 1 KiB, and is empty when the body is empty. Error bodies are
+// undocumented, so ResponseBody is intended for diagnostics rather than stable
+// application logic.
 type APIError struct {
 	StatusCode   int
 	Method       string
 	Path         string
-	ResponseBody any
+	ResponseBody string
 }
 
 // Error returns a safe summary of the HTTP error without including
@@ -147,17 +109,6 @@ type APIError struct {
 // explicitly need to inspect or log it.
 func (e *APIError) Error() string {
 	return fmt.Sprintf("rest api error: status=%d method=%s path=%s", e.StatusCode, e.Method, e.Path)
-}
-
-// String returns a redacted representation of the client without its password
-// or internal HTTP client.
-func (c Client) String() string {
-	return c.redacted()
-}
-
-// GoString returns a redacted Go-syntax representation of the client.
-func (c Client) GoString() string {
-	return c.redacted()
 }
 
 func (c Client) redacted() string {
@@ -168,13 +119,9 @@ func (c Client) redacted() string {
 	return fmt.Sprintf("palrest.Client{baseURL:%q, timeout:%s, maxBodyBytes:%d, ownClient:%t}", c.baseURL, timeout, c.maxBodyBytes, c.ownClient)
 }
 
-// Format writes a redacted representation of the client without its password
-// or internal HTTP client.
-func (c *Client) Format(state fmt.State, verb rune) {
-	if c == nil {
-		_, _ = io.WriteString(state, "<nil>")
-		return
-	}
+// Format writes a redacted representation without the password or internal
+// HTTP client, including when formatting a Client value rather than a pointer.
+func (c Client) Format(state fmt.State, _ rune) {
 	_, _ = io.WriteString(state, c.redacted())
 }
 
@@ -184,14 +131,11 @@ func (c *Client) Format(state fmt.State, verb rune) {
 // (it is not trimmed); pass it without accidental leading or trailing
 // whitespace.
 func NewClient(baseURL, password string, opts ...Option) (*Client, error) {
-	if strings.TrimSpace(baseURL) == "" {
-		return nil, errors.New("base URL is required")
-	}
 	if strings.TrimSpace(password) == "" {
 		return nil, errors.New("password is required")
 	}
 
-	normalized, err := normalizeBaseURL(baseURL, defaultPort)
+	normalized, err := normalizeBaseURL(baseURL)
 	if err != nil {
 		return nil, err
 	}
@@ -231,12 +175,9 @@ func internalTransport() http.RoundTripper {
 			Timeout:   30 * time.Second,
 			KeepAlive: 30 * time.Second,
 		}).DialContext,
-		ForceAttemptHTTP2:     true,
-		MaxIdleConns:          100,
-		MaxIdleConnsPerHost:   maxIdleConnsPerHost,
-		IdleConnTimeout:       90 * time.Second,
-		TLSHandshakeTimeout:   10 * time.Second,
-		ExpectContinueTimeout: 1 * time.Second,
+		ForceAttemptHTTP2:   true,
+		IdleConnTimeout:     90 * time.Second,
+		TLSHandshakeTimeout: 10 * time.Second,
 	}
 }
 
@@ -246,29 +187,30 @@ func internalTransport() http.RoundTripper {
 // to call multiple times, and the Client can still issue new requests. Callers
 // normally close the client when they are done with it.
 func (c *Client) Close() error {
-	if c.ownClient {
-		c.client.CloseIdleConnections()
+	if c == nil || !c.ownClient {
+		return nil
 	}
+	c.client.CloseIdleConnections()
 	return nil
 }
 
 func (c *Client) buildURL(endpoint string) string {
-	if !strings.HasPrefix(endpoint, "/") {
-		endpoint = "/" + endpoint
-	}
 	return c.baseURL + apiPrefix + endpoint
 }
 
 // normalizeBaseURL ensures a valid base URL with an http/https scheme and the
-// default port when missing. Supports IPv6 hosts (with brackets); zone-scoped
-// IPv6 addresses keep their percent-escaped zone delimiter in the result.
-// The root path is allowed, while other paths, query strings, fragments and
-// userinfo are rejected because the client always targets the /v1/api
-// endpoints directly. Hosts must be valid IP addresses or DNS hostnames.
-func normalizeBaseURL(raw, defaultPort string) (string, error) {
-	raw, err := normalizeBaseURLInput(raw)
-	if err != nil {
-		return "", err
+// default port when missing. Missing schemes use http. IPv6 hosts must be
+// bracketed; zone-scoped IPv6 addresses keep their percent-escaped zone
+// delimiter in the result. The root path is allowed, while other paths, query
+// strings, fragments and userinfo are rejected because the client always
+// targets the /v1/api endpoints directly.
+func normalizeBaseURL(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", errors.New("base URL is required")
+	}
+	if !strings.Contains(raw, "://") {
+		raw = "http://" + raw
 	}
 
 	u, err := url.Parse(raw)
@@ -280,25 +222,22 @@ func normalizeBaseURL(raw, defaultPort string) (string, error) {
 		return "", fmt.Errorf("unsupported scheme %q in base URL", u.Scheme)
 	}
 	if u.User != nil {
-		return "", fmt.Errorf("base URL must not contain userinfo: %q", redactUserinfo(raw))
+		return "", fmt.Errorf("base URL must not contain userinfo: %q", redactUserinfo(u))
 	}
 
 	if u.Path != "" && u.Path != "/" {
-		return "", fmt.Errorf("base URL must not contain a path: %q", redactUserinfo(raw))
+		return "", fmt.Errorf("base URL must not contain a path: %q", redactUserinfo(u))
 	}
 	if u.ForceQuery || u.RawQuery != "" {
-		return "", fmt.Errorf("base URL must not contain a query string: %q", redactUserinfo(raw))
+		return "", fmt.Errorf("base URL must not contain a query string: %q", redactUserinfo(u))
 	}
-	if u.Fragment != "" {
-		return "", fmt.Errorf("base URL must not contain a fragment: %q", redactUserinfo(raw))
+	if u.Fragment != "" || strings.Contains(raw, "#") {
+		return "", fmt.Errorf("base URL must not contain a fragment: %q", redactUserinfo(u))
 	}
 
 	host := u.Hostname()
 	if host == "" {
-		return "", fmt.Errorf("base URL missing host: %q", redactUserinfo(raw))
-	}
-	if !validHostname(host) {
-		return "", fmt.Errorf("invalid hostname %q in base URL", host)
+		return "", fmt.Errorf("base URL missing host: %q", redactUserinfo(u))
 	}
 
 	port := u.Port()
@@ -325,123 +264,9 @@ func sanitizeURLError(err error) error {
 	return err
 }
 
-func normalizeBaseURLInput(raw string) (string, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return "", errors.New("base URL is required")
-	}
-
-	if normalized, ok, err := normalizeUnbracketedIPv6(raw); err != nil {
-		return "", err
-	} else if ok {
-		return normalized, nil
-	}
-	return withScheme(raw)
-}
-
-func normalizeUnbracketedIPv6(raw string) (string, bool, error) {
-	if strings.Contains(raw, "://") {
-		return raw, false, nil
-	}
-
-	lastColon := strings.LastIndexByte(raw, ':')
-	if lastColon <= 0 || lastColon == len(raw)-1 {
-		return raw, false, nil
-	}
-
-	host := raw[:lastColon]
-	port := raw[lastColon+1:]
-	addressHost := strings.ReplaceAll(host, "%25", "%")
-	if _, err := netip.ParseAddr(addressHost); err == nil {
-		port, err := validatePort(port)
-		if err != nil {
-			return "", true, fmt.Errorf("%w in base URL", err)
-		}
-
-		host = strings.ReplaceAll(addressHost, "%", "%25")
-		return "http://" + net.JoinHostPort(host, port), true, nil
-	}
-	return raw, false, nil
-}
-
-// withScheme prepends the default scheme to a base URL that omits it and
-// rejects prefixes that look like a scheme missing the "//" delimiter (e.g.,
-// "http:/host"), which url.Parse would otherwise rewrite as a bogus host.
-func withScheme(raw string) (string, error) {
-	if strings.Contains(raw, "://") {
-		return raw, nil
-	}
-	if strings.HasPrefix(raw, "http:/") || strings.HasPrefix(raw, "https:/") {
-		return "", errors.New("invalid base URL: malformed scheme (missing '//')")
-	}
-	return "http://" + raw, nil
-}
-
-// validHostname reports whether host is a valid IP address or DNS hostname.
-// A single trailing dot (FQDN form) is accepted.
-func validHostname(host string) bool {
-	if _, err := netip.ParseAddr(host); err == nil {
-		return true
-	}
-	if len(host) > 0 && host[len(host)-1] == '.' {
-		host = host[:len(host)-1]
-	}
-	if len(host) == 0 || len(host) > 253 {
-		return false
-	}
-	if !validHostnameLabels(host) {
-		return false
-	}
-	return host[0] != '-' && host[len(host)-1] != '-'
-}
-
-// validHostnameLabels checks DNS label structure: non-empty labels of at most
-// 63 characters containing only ASCII letters, digits or '-', with '-' only
-// allowed inside a label.
-func validHostnameLabels(host string) bool {
-	labelLen := 0
-	for i := 0; i < len(host); i++ {
-		r := host[i]
-		if r == '.' {
-			if labelLen == 0 || host[i-1] == '-' {
-				return false
-			}
-			labelLen = 0
-			continue
-		}
-		if !validLabelChar(r, labelLen) {
-			return false
-		}
-		labelLen++
-		if labelLen > 63 {
-			return false
-		}
-	}
-	return labelLen > 0
-}
-
-// validLabelChar reports whether r may appear at position labelLen of a DNS
-// label. A '-' is only allowed when the label is not empty.
-func validLabelChar(r byte, labelLen int) bool {
-	if r == '-' && labelLen == 0 {
-		return false
-	}
-	return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-'
-}
-
 // redactUserinfo returns an authority-only URL representation with credentials
 // replaced by a marker so URL errors do not leak sensitive components.
-func redactUserinfo(raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return "[invalid base URL]"
-	}
-	if u.Scheme == "" {
-		if u.Host == "" && u.RawQuery == "" && u.Fragment == "" {
-			return u.Path
-		}
-		return "[invalid base URL]"
-	}
+func redactUserinfo(u *url.URL) string {
 	host := u.Host
 	if u.User != nil {
 		host = "xxxxx@" + host
@@ -449,11 +274,11 @@ func redactUserinfo(raw string) string {
 	return u.Scheme + "://" + host
 }
 
-// validatePort checks that port is a number within the valid TCP range and
-// returns it in canonical form without leading zeros. Only plain digit
-// strings are accepted (RFC 3986 ports contain no sign).
+// validatePort checks that a non-empty port is within the valid TCP range and
+// returns it in canonical form without leading zeros. Only plain digit strings
+// are accepted (RFC 3986 ports contain no sign).
 func validatePort(port string) (string, error) {
-	if port == "" || port[0] < '0' || port[0] > '9' {
+	if port[0] < '0' || port[0] > '9' {
 		return "", errors.New("invalid port")
 	}
 	n, err := strconv.Atoi(port)
@@ -470,13 +295,7 @@ func validatePort(port string) (string, error) {
 // Generic helpers
 // ---------------------------------------------------------------------------
 
-// request performs an HTTP call and returns the raw response body together
-// with the response Content-Type. maxBytes bounds the accepted response body
-// size for success responses; error bodies are read under maxErrorBodyBytes
-// regardless. Error and oversized success bodies are drained up to
-// drainLimitBytes so the connection can be reused when the drain consumed
-// the whole body; a larger remaining body forces the connection to close.
-func (c *Client) request(ctx context.Context, method, path string, body any, maxBytes int) ([]byte, string, error) {
+func (c *Client) request(ctx context.Context, method, path string, body any) ([]byte, string, error) {
 	if c == nil || c.client == nil {
 		return nil, "", errors.New("client is not initialized; use NewClient")
 	}
@@ -511,27 +330,33 @@ func (c *Client) request(ctx context.Context, method, path string, body any, max
 	if err != nil {
 		return nil, "", fmt.Errorf("%s %s: %w", method, target, err)
 	}
+	defer func() { _ = resp.Body.Close() }()
+	return c.readResponse(resp, method, path)
+}
 
+// readResponse returns the body and Content-Type for successful GET requests.
+// Successful POST bodies are discarded with a best-effort bounded drain.
+func (c *Client) readResponse(resp *http.Response, method, path string) ([]byte, string, error) {
 	if resp.StatusCode >= http.StatusMultipleChoices {
-		bodyBytes, readErr := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodyBytes))
+		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodyBytes))
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, drainLimitBytes))
-		_ = resp.Body.Close()
-		if readErr != nil {
-			return nil, "", fmt.Errorf("failed to read error response body: %w", readErr)
-		}
 		return nil, "", &APIError{
 			StatusCode:   resp.StatusCode,
 			Method:       method,
 			Path:         path,
-			ResponseBody: decodeResponseBody(bodyBytes),
+			ResponseBody: strings.TrimSpace(string(bodyBytes)),
 		}
 	}
 
-	defer func() { _ = resp.Body.Close() }()
-
-	if maxBytes == math.MaxInt {
-		maxBytes = math.MaxInt - 1
+	if method == http.MethodPost {
+		if resp.StatusCode < http.StatusOK {
+			return nil, "", fmt.Errorf("POST %s: unexpected HTTP status %d", path, resp.StatusCode)
+		}
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, drainLimitBytes))
+		return nil, "", nil
 	}
+
+	maxBytes := c.maxBodyBytes
 	bodyBytes, err := io.ReadAll(io.LimitReader(resp.Body, int64(maxBytes)+1))
 	if err != nil {
 		return nil, "", fmt.Errorf("failed to read response body: %w", err)
@@ -545,85 +370,34 @@ func (c *Client) request(ctx context.Context, method, path string, body any, max
 	return bodyBytes, resp.Header.Get("Content-Type"), nil
 }
 
-// decodeResponseBody best-effort decodes an error body for APIError logging.
-// Error bodies are undocumented, so raw text is kept when JSON decoding fails.
-// The caller caps the body at maxErrorBodyBytes before this runs.
-func decodeResponseBody(body []byte) any {
-	if len(body) == 0 {
-		return nil
-	}
-	var payload any
-	if err := json.Unmarshal(body, &payload); err != nil {
-		return strings.TrimSpace(string(body))
-	}
-	return payload
-}
-
-func (c *Client) requestInto(ctx context.Context, method, path string, body, out any, maxBytes int) error {
-	bodyBytes, contentType, err := c.request(ctx, method, path, body, maxBytes)
+func (c *Client) getInto(ctx context.Context, path string, out any) error {
+	bodyBytes, contentType, err := c.request(ctx, http.MethodGet, path, nil)
 	if err != nil {
 		return err
 	}
 	if len(bodyBytes) == 0 {
-		return fmt.Errorf("%s %s: empty response body", method, path)
+		return fmt.Errorf("GET %s: empty response body", path)
 	}
 	if bytes.Equal(bytes.TrimSpace(bodyBytes), []byte("null")) {
-		return fmt.Errorf("%s %s: unexpected null response body", method, path)
+		return fmt.Errorf("GET %s: unexpected null response body", path)
 	}
 	if err := json.Unmarshal(bodyBytes, out); err != nil {
 		if contentType == "" {
 			contentType = "unknown"
 		}
-		return fmt.Errorf("failed to decode %s %s (content-type %q): %w", method, path, contentType, err)
+		return fmt.Errorf("failed to decode GET %s (content-type %q): %w", path, contentType, err)
 	}
 	return nil
 }
 
-func (c *Client) getInto(ctx context.Context, path string, out any) error {
-	if c == nil || c.client == nil {
-		return errors.New("client is not initialized; use NewClient")
-	}
-	return c.requestInto(ctx, http.MethodGet, path, nil, out, c.maxBodyBytes)
-}
-
-// post performs an HTTP POST and validates the success response. After
-// surrounding whitespace is trimmed, the body must match the documented
-// plain-text confirmation for the endpoint (expectedText). When present, the
-// content type must parse as text/plain, case-insensitively and with optional
-// parameters. Empty, JSON or otherwise divergent bodies indicate a misbehaving
-// proxy or an error page served with status 200 and are treated as failures.
-// Bodies are capped at postResponseLimitBytes.
-func (c *Client) post(ctx context.Context, path string, body any, expectedText string) error {
-	bodyBytes, contentType, err := c.request(ctx, http.MethodPost, path, body, postResponseLimitBytes)
-	if err != nil {
-		return err
-	}
-	if contentType != "" {
-		mediaType, _, err := mime.ParseMediaType(contentType)
-		if err != nil {
-			return fmt.Errorf("POST %s: invalid content-type %q", path, contentType)
-		}
-		if mediaType != "text/plain" {
-			return fmt.Errorf("POST %s: unexpected content-type %q", path, contentType)
-		}
-	}
-	if trimmed := strings.TrimSpace(string(bodyBytes)); trimmed != expectedText {
-		return fmt.Errorf("POST %s: unexpected response body %q, want %q", path, truncateBody(trimmed), expectedText)
-	}
-	return nil
-}
-
-// truncateBody limits diagnostic response bodies embedded in errors.
-func truncateBody(body string) string {
-	const maxPreview = 256
-	if len(body) <= maxPreview {
-		return body
-	}
-	return body[:maxPreview] + "..."
+// post performs an HTTP POST and treats any 2xx response as success.
+func (c *Client) post(ctx context.Context, path string, body any) error {
+	_, _, err := c.request(ctx, http.MethodPost, path, body)
+	return err
 }
 
 // ---------------------------------------------------------------------------
-// RESTClient – GET endpoints
+// GET endpoints
 // ---------------------------------------------------------------------------
 
 // GetServerInfo returns general server information (version, name, GUID).
@@ -675,7 +449,7 @@ func (c *Client) GetGameData(ctx context.Context) (*GameData, error) {
 }
 
 // ---------------------------------------------------------------------------
-// RESTClient – POST endpoints
+// POST endpoints
 // ---------------------------------------------------------------------------
 
 // MakeAnnouncement sends an announcement message to all players. The message
@@ -685,19 +459,19 @@ func (c *Client) MakeAnnouncement(ctx context.Context, message string) error {
 	if err != nil {
 		return err
 	}
-	return c.post(ctx, "/announce", map[string]string{"message": message}, announceSuccessText)
+	return c.post(ctx, "/announce", map[string]string{"message": message})
 }
 
 // KickPlayer kicks a player from the server by user ID. The user ID is trimmed
 // and required; the optional message is trimmed and omitted when empty.
 func (c *Client) KickPlayer(ctx context.Context, userID, message string) error {
-	return c.playerAction(ctx, "/kick", userID, message, kickSuccessText)
+	return c.playerAction(ctx, "/kick", userID, message)
 }
 
 // BanPlayer bans a player from the server by user ID. The user ID is trimmed
 // and required; the optional message is trimmed and omitted when empty.
 func (c *Client) BanPlayer(ctx context.Context, userID, message string) error {
-	return c.playerAction(ctx, "/ban", userID, message, banSuccessText)
+	return c.playerAction(ctx, "/ban", userID, message)
 }
 
 // UnbanPlayer unbans a player by user ID. The user ID is trimmed and required.
@@ -706,12 +480,12 @@ func (c *Client) UnbanPlayer(ctx context.Context, userID string) error {
 	if err != nil {
 		return err
 	}
-	return c.post(ctx, "/unban", map[string]string{"userid": userID}, unbanSuccessText)
+	return c.post(ctx, "/unban", map[string]string{"userid": userID})
 }
 
 // SaveServerState saves the current world state on the server.
 func (c *Client) SaveServerState(ctx context.Context) error {
-	return c.post(ctx, "/save", nil, saveSuccessText)
+	return c.post(ctx, "/save", nil)
 }
 
 // ShutdownServer shuts down the server after waitTime. The API reference does
@@ -728,16 +502,16 @@ func (c *Client) ShutdownServer(ctx context.Context, waitTime int, message strin
 	if message != "" {
 		payload["message"] = message
 	}
-	return c.post(ctx, "/shutdown", payload, shutdownSuccessText)
+	return c.post(ctx, "/shutdown", payload)
 }
 
 // playerAction kicks or bans a player by user ID, sending an optional message.
-func (c *Client) playerAction(ctx context.Context, path, userID, message, expectedText string) error {
+func (c *Client) playerAction(ctx context.Context, path, userID, message string) error {
 	userID, err := requiredTrimmed(userID, "userid")
 	if err != nil {
 		return err
 	}
-	return c.post(ctx, path, playerPayload(userID, strings.TrimSpace(message)), expectedText)
+	return c.post(ctx, path, playerPayload(userID, strings.TrimSpace(message)))
 }
 
 // playerPayload builds a kick/ban payload, omitting the optional message
@@ -762,5 +536,5 @@ func requiredTrimmed(value, name string) (string, error) {
 
 // StopServer requests an immediate force stop of the server.
 func (c *Client) StopServer(ctx context.Context) error {
-	return c.post(ctx, "/stop", nil, stopSuccessText)
+	return c.post(ctx, "/stop", nil)
 }

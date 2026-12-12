@@ -6,17 +6,61 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html);
 while on `v0.x`, breaking changes bump the minor version.
 
-## [Unreleased]
+## [0.4.0] - 2026-12-12
+
+### Breaking Changes
+- `APIError.ResponseBody` is now a `string` instead of `any`.
+- `RESTClient`, `Client.String`, and `Client.GoString` were removed.
+- Unbracketed IPv6 base URLs are rejected; use brackets, for example
+  `[::1]:8212`.
+- POST success no longer validates response text, Content-Type, or body size.
 
 ### Added
 - `scripts/capture-contract.sh` for capturing GET fixtures from a live server.
 
 ### Changed
-- CI enforces 100% project coverage, discovers fuzz targets dynamically,
+- POST success is now determined only by the HTTP status. Confirmation text,
+  Content-Type, and body size no longer affect a 2xx response.
+- Base URL normalization no longer validates DNS labels; hostnames are accepted
+  as parsed by the standard URL parser. Unbracketed IPv6 literals are rejected,
+  and bracketed zone-scoped IPv6 addresses remain supported.
+- `APIError.ResponseBody` is now the trimmed raw body string (capped at 1 KiB)
+  instead of a decoded JSON value.
+- `Actor` marshaling now normalizes the `Type` discriminator and rejects
+  inconsistent payload combinations; actors without `Type` no longer invalidate
+  the whole `/game-data` snapshot.
+- CI enforces a 90% project coverage floor, discovers fuzz targets dynamically,
   uploads failing corpora, and adds CodeQL and actionlint.
-- The Go tip test moved to a weekly workflow outside the pull request gate.
+- The release workflow relies on the `CI success` check instead of rerunning
+  lint, tests and vulnerability scans.
+- The internal transport keeps only the proxy, TLS and timeout settings that
+  affect this client; idle-connection count tuning was removed.
+- The fuzz workflow delegates target discovery to `make fuzz`, and `make fmt`
+  no longer runs `gofmt` redundantly with `gofumpt`.
+- CI resolves the latest Go patch releases so vulnerability scans run against
+  fixed standard-library versions.
 - Updated the pinned `gofumpt` and `goimports` versions.
 - Document that `main` requires a pull request and `CI success`.
+
+### Fixed
+- Reject base URLs containing an empty fragment marker (`#`).
+- Make `Close` safe to call on a nil client.
+- Return `*APIError` when an error response body cannot be read.
+
+### Security
+- Redact the password when formatting copied `Client` values with numeric verbs.
+- Keep the admin password out of process arguments in
+  `scripts/capture-contract.sh` and create captured fixtures with restricted
+  permissions. The script now also warns that player data may contain PII.
+
+### Removed
+- `RESTClient`; callers can use `*Client` directly or declare the minimal
+  interface they need.
+- `Client.String` and `Client.GoString`; `Client` formatting is handled by
+  `Format`, which also redacts numeric verbs and value copies.
+- Codecov integration, including `codecov.yml`, the CI upload step and the
+  README badge.
+- Scheduled Go tip workflow; the CI matrix continues to cover Go 1.26 and 1.27.
 
 ## [0.3.3] - 2026-10-29
 

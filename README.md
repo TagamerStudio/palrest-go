@@ -1,7 +1,6 @@
 # Palworld Rest Client (Go)
 
 [![Go](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go)](https://go.dev)
-[![Codecov](https://codecov.io/gh/TagamerStudio/palrest-go/graph/badge.svg)](https://codecov.io/gh/TagamerStudio/palrest-go)
 [![License: BSD 3-Clause](https://img.shields.io/badge/License-BSD%203--Clause-blue.svg)](LICENSE)
 
 Typed Go client for the official [Palworld server REST API](https://docs.palworldgame.com/api/rest-api/palwold-rest-api)
@@ -74,19 +73,20 @@ func main() {
 |---------------------|-------------------------------------------------------------------------|
 | `WithTimeout(d)`    | HTTP timeout (default: 30s; values `<= 0` are ignored). Only applies to the internally created `http.Client`. |
 | `WithHTTPClient(c)` | Inject a custom `http.Client`; its own `Timeout`, redirect policy and `Transport` (including proxy and TLS behavior) are used as-is, `WithTimeout` is ignored and `Close()` becomes a no-op. A `nil` client is ignored and falls back to the default internal one. The internal client never follows redirects, ignores environment proxies (`HTTP_PROXY`/`HTTPS_PROXY`) and uses standard TLS verification by default. |
-| `WithMaxResponseBytes(n)` | Maximum accepted GET response body size in bytes (default: 10 MiB); values `<= 0` are ignored and larger responses fail with an error. Applies to every GET endpoint, including `/game-data`. API error bodies remain capped at 1 KiB, and POST responses are validated against the documented plain-text confirmation of each endpoint under a fixed 4 KiB cap. |
+| `WithMaxResponseBytes(n)` | Maximum accepted GET response body size in bytes (default: 10 MiB); values `<= 0` are ignored and larger responses fail with an error. Applies to every GET endpoint, including `/game-data`. API error bodies remain capped at 1 KiB. |
 
 `baseURL` may be a host with an optional port or an `http://`/`https://` URL.
-IPv4 and bracketed IPv6 hosts are supported (for example, `[::1]:8212`), and
-zone-scoped IPv6 addresses are accepted. When the scheme or port is omitted,
-the client adds `http://` or `8212`, respectively. Only the root path (`/`) is
-allowed; other paths, query strings, fragments, userinfo and invalid hostnames
-are rejected since the client always calls `/v1/api` endpoints directly. The
-scheme is case-insensitive and normalized to lowercase (`HTTP://` is accepted
-and becomes `http://`). Ports outside 1–65535 are rejected. Hostnames must be
-valid DNS labels, so underscores (common in Docker Compose service names such as
-`pal_server`) are rejected; use the container IP or a DNS alias without
-underscores instead.
+IPv4 and bracketed IPv6 hosts are supported (for example, `[::1]:8212`).
+Zone-scoped IPv6 addresses are accepted in bracketed form with the zone
+delimiter percent-encoded (for example, `[fe80::1%25eth0]:8212`); unbracketed
+IPv6 literals are rejected. When the scheme or port is omitted, the client adds
+`http://` or `8212`, respectively. Only the root path (`/`) is allowed; other
+paths, query strings, fragments and userinfo are rejected since the client
+always calls `/v1/api` endpoints directly. The scheme is case-insensitive and
+normalized to lowercase (`HTTP://` is accepted and becomes `http://`). Ports
+outside 1–65535 are rejected. Hostnames are parsed by the standard URL parser
+and resolved when the first request is made, so environment-specific names
+such as Docker service aliases (`pal_server`) are accepted.
 
 > **Large responses:** `/game-data` returns a snapshot of **every actor in the
 > world**, so on large servers it can exceed the default 10 MiB cap. If you
@@ -137,30 +137,22 @@ _, err := client.GetServerMetrics(ctx)
 var apiErr *palrest.APIError
 if errors.As(err, &apiErr) {
     // apiErr.StatusCode, apiErr.Method, apiErr.Path,
-    // apiErr.ResponseBody (best-effort decoded JSON or trimmed raw text)
+    // apiErr.ResponseBody (trimmed raw body text, capped at 1 KiB)
 }
 ```
 
 The official API documents `200`/`400`/`401` for most
 endpoints (`/game-data` documents only `200`/`401`); error bodies are
 undocumented, may vary between versions and are capped at 1 KiB. An empty
-error body produces a nil `ResponseBody`; non-JSON bodies are kept as trimmed
+error body produces an empty `ResponseBody`; all bodies are kept as trimmed
 text. Treat `ResponseBody` as diagnostic data rather than a stable schema.
 Transport and response-decoding failures are returned as ordinary errors, not
 `*APIError`. GET responses with an empty or JSON-`null` body are treated as
 protocol errors. A syntactically valid JSON object with missing fields is
 decoded with zero values; the client does not enforce endpoint-specific
-required fields. POST success responses must match the documented plain-text
-confirmation after surrounding whitespace is trimmed (`/announce` -> "The
-message was announced.", `/kick` -> "The player was kicked.", `/ban` -> "The
-player was banned.", `/unban` -> "The player was unbanned.", `/save` ->
-"Successfully saved the world.", `/shutdown` -> "The server will shutdown.",
-`/stop` -> "The server force stopped."). If `Content-Type` is present, it
-must parse as `text/plain` (optional parameters such as `charset` allowed)
-using a case-insensitive comparison; an absent header is accepted. Empty, JSON or otherwise divergent bodies, or other
-content types, are treated as errors (the content-type check runs before the
-body check so a 200 error page with an empty body is still detected, never
-reported as success). The internally
+required fields. For POSTs, any 2xx response is success: the client discards the
+body without checking its content, size or readability. A proxy that returns
+an error page with a 2xx status will therefore appear successful. The internally
 created client never follows HTTP redirects (3xx responses surface as errors);
 if you inject a client via `WithHTTPClient`, its redirect policy applies.
 

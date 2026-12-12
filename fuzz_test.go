@@ -2,10 +2,7 @@ package palrest
 
 import (
 	"bytes"
-	"encoding/json"
 	"net/url"
-	"reflect"
-	"strings"
 	"testing"
 )
 
@@ -24,7 +21,7 @@ func FuzzNormalizeBaseURL(f *testing.F) {
 	}
 
 	f.Fuzz(func(t *testing.T, raw string) {
-		normalized, err := normalizeBaseURL(raw, defaultPort)
+		normalized, err := normalizeBaseURL(raw)
 		if err != nil {
 			return
 		}
@@ -45,8 +42,8 @@ func assertNormalizedBaseURL(t *testing.T, normalized string) {
 	if u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
 		t.Fatalf("accepted URL contains rejected components: %q", normalized)
 	}
-	if u.Hostname() == "" || !validHostname(u.Hostname()) {
-		t.Fatalf("accepted URL has invalid hostname: %q", normalized)
+	if u.Hostname() == "" {
+		t.Fatalf("accepted URL has empty hostname: %q", normalized)
 	}
 	if _, err := validatePort(u.Port()); err != nil {
 		t.Fatalf("accepted URL has invalid port: %v", err)
@@ -84,7 +81,10 @@ func assertFuzzActorState(t *testing.T, data []byte) {
 		return
 	}
 	if actor.Type == "" {
-		t.Fatal("successful non-null decode has empty Type")
+		if actor != (Actor{}) {
+			t.Fatalf("actor without Type should stay zeroed: %+v", actor)
+		}
+		return
 	}
 	assertFuzzActorPayload(t, actor)
 }
@@ -106,37 +106,4 @@ func assertFuzzActorPayload(t *testing.T, actor Actor) {
 			t.Fatalf("unknown actor allocated a concrete payload: %+v", actor)
 		}
 	}
-}
-
-func FuzzDecodeResponseBody(f *testing.F) {
-	for _, seed := range [][]byte{
-		[]byte(``),
-		[]byte(`null`),
-		[]byte(`{"error":"bad"}`),
-		[]byte(`not-json`),
-		[]byte(" \r\n error \t "),
-	} {
-		f.Add(seed)
-	}
-
-	f.Fuzz(func(t *testing.T, data []byte) {
-		got := decodeResponseBody(data)
-		if len(data) == 0 {
-			if got != nil {
-				t.Fatalf("empty body decoded as %#v", got)
-			}
-			return
-		}
-
-		var expected any
-		if err := json.Unmarshal(data, &expected); err == nil {
-			if !reflect.DeepEqual(got, expected) {
-				t.Fatalf("JSON body decoded differently: got %#v, want %#v", got, expected)
-			}
-			return
-		}
-		if text, ok := got.(string); !ok || text != strings.TrimSpace(string(data)) {
-			t.Fatalf("invalid JSON body was not preserved as trimmed text: %#v", got)
-		}
-	})
 }
