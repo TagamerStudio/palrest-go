@@ -10,7 +10,6 @@ import (
 	"math"
 	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -178,7 +177,7 @@ func NewClient(baseURL, password string, opts ...Option) (*Client, error) {
 		return nil, errors.New("password is required")
 	}
 
-	normalized, err := normalizeBaseURL(baseURL, defaultPort)
+	normalized, err := normalizeBaseURL(baseURL)
 	if err != nil {
 		return nil, err
 	}
@@ -247,15 +246,18 @@ func (c *Client) buildURL(endpoint string) string {
 }
 
 // normalizeBaseURL ensures a valid base URL with an http/https scheme and the
-// default port when missing. Supports IPv6 hosts (with brackets); zone-scoped
-// IPv6 addresses keep their percent-escaped zone delimiter in the result.
-// The root path is allowed, while other paths, query strings, fragments and
-// userinfo are rejected because the client always targets the /v1/api
-// endpoints directly. Hosts must be valid IP addresses or DNS hostnames.
-func normalizeBaseURL(raw, defaultPort string) (string, error) {
-	raw, err := normalizeBaseURLInput(raw)
-	if err != nil {
-		return "", err
+// default port when missing. Missing schemes use http. IPv6 hosts must be
+// bracketed; zone-scoped IPv6 addresses keep their percent-escaped zone
+// delimiter in the result. The root path is allowed, while other paths, query
+// strings, fragments and userinfo are rejected because the client always
+// targets the /v1/api endpoints directly.
+func normalizeBaseURL(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", errors.New("base URL is required")
+	}
+	if !strings.Contains(raw, "://") {
+		raw = "http://" + raw
 	}
 
 	u, err := url.Parse(raw)
@@ -284,9 +286,6 @@ func normalizeBaseURL(raw, defaultPort string) (string, error) {
 	if host == "" {
 		return "", fmt.Errorf("base URL missing host: %q", redactUserinfo(raw))
 	}
-	if !validHostname(host) {
-		return "", fmt.Errorf("invalid hostname %q in base URL", host)
-	}
 
 	port := u.Port()
 	if port == "" {
@@ -310,110 +309,6 @@ func sanitizeURLError(err error) error {
 		return urlErr.Err
 	}
 	return err
-}
-
-func normalizeBaseURLInput(raw string) (string, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return "", errors.New("base URL is required")
-	}
-
-	if normalized, ok, err := normalizeUnbracketedIPv6(raw); err != nil {
-		return "", err
-	} else if ok {
-		return normalized, nil
-	}
-	return withScheme(raw)
-}
-
-func normalizeUnbracketedIPv6(raw string) (string, bool, error) {
-	if strings.Contains(raw, "://") {
-		return raw, false, nil
-	}
-
-	lastColon := strings.LastIndexByte(raw, ':')
-	if lastColon <= 0 || lastColon == len(raw)-1 {
-		return raw, false, nil
-	}
-
-	host := raw[:lastColon]
-	port := raw[lastColon+1:]
-	addressHost := strings.ReplaceAll(host, "%25", "%")
-	if _, err := netip.ParseAddr(addressHost); err == nil {
-		port, err := validatePort(port)
-		if err != nil {
-			return "", true, fmt.Errorf("%w in base URL", err)
-		}
-
-		host = strings.ReplaceAll(addressHost, "%", "%25")
-		return "http://" + net.JoinHostPort(host, port), true, nil
-	}
-	return raw, false, nil
-}
-
-// withScheme prepends the default scheme to a base URL that omits it and
-// rejects prefixes that look like a scheme missing the "//" delimiter (e.g.,
-// "http:/host"), which url.Parse would otherwise rewrite as a bogus host.
-func withScheme(raw string) (string, error) {
-	if strings.Contains(raw, "://") {
-		return raw, nil
-	}
-	if strings.HasPrefix(raw, "http:/") || strings.HasPrefix(raw, "https:/") {
-		return "", errors.New("invalid base URL: malformed scheme (missing '//')")
-	}
-	return "http://" + raw, nil
-}
-
-// validHostname reports whether host is a valid IP address or DNS hostname.
-// A single trailing dot (FQDN form) is accepted.
-func validHostname(host string) bool {
-	if _, err := netip.ParseAddr(host); err == nil {
-		return true
-	}
-	if len(host) > 0 && host[len(host)-1] == '.' {
-		host = host[:len(host)-1]
-	}
-	if len(host) == 0 || len(host) > 253 {
-		return false
-	}
-	if !validHostnameLabels(host) {
-		return false
-	}
-	return host[0] != '-' && host[len(host)-1] != '-'
-}
-
-// validHostnameLabels checks DNS label structure: non-empty labels of at most
-// 63 characters containing only ASCII letters, digits or '-', with '-' only
-// allowed inside a label.
-func validHostnameLabels(host string) bool {
-	labelLen := 0
-	for i := 0; i < len(host); i++ {
-		r := host[i]
-		if r == '.' {
-			if labelLen == 0 || host[i-1] == '-' {
-				return false
-			}
-			labelLen = 0
-			continue
-		}
-		if !validLabelChar(r, labelLen) {
-			return false
-		}
-		labelLen++
-		if labelLen > 63 {
-			return false
-		}
-	}
-	return labelLen > 0
-}
-
-// validLabelChar reports whether r may appear at position labelLen of a DNS
-// label. A '-' is only allowed when the label is not empty.
-func validLabelChar(r byte, labelLen int) bool {
-	if r == '-' && labelLen == 0 {
-		return false
-	}
-	return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-'
 }
 
 // redactUserinfo returns an authority-only URL representation with credentials

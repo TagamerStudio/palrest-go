@@ -24,7 +24,7 @@ func FuzzNormalizeBaseURL(f *testing.F) {
 	}
 
 	f.Fuzz(func(t *testing.T, raw string) {
-		normalized, err := normalizeBaseURL(raw, defaultPort)
+		normalized, err := normalizeBaseURL(raw)
 		if err != nil {
 			return
 		}
@@ -45,8 +45,8 @@ func assertNormalizedBaseURL(t *testing.T, normalized string) {
 	if u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
 		t.Fatalf("accepted URL contains rejected components: %q", normalized)
 	}
-	if u.Hostname() == "" || !validHostname(u.Hostname()) {
-		t.Fatalf("accepted URL has invalid hostname: %q", normalized)
+	if u.Hostname() == "" {
+		t.Fatalf("accepted URL has empty hostname: %q", normalized)
 	}
 	if _, err := validatePort(u.Port()); err != nil {
 		t.Fatalf("accepted URL has invalid port: %v", err)

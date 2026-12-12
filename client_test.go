@@ -123,17 +123,9 @@ func TestNewClient_RejectsUnsupportedBaseURLs(t *testing.T) {
 		"http://127.0.0.1:-1",
 		"http://127.0.0.1:0",
 		"http://127.0.0.1:65536",
-		"http://exa_mple.com:8212",
-		"http://-foo.com:8212",
-		"http://foo-.com:8212",
-		"http://a.-b.com:8212",
-		"http://foo..bar.com:8212",
-		"http://foo..:8212",
-		"http://.:8212",
 		"http://127.0.0.1:+8212",
 		"http:/127.0.0.1:8212",
 		"https:/127.0.0.1:8212",
-		"http://" + strings.Repeat("a", 254) + ".com:8212",
 	}
 	for _, raw := range urls {
 		_, err := NewClient(raw, "secret")
@@ -195,38 +187,22 @@ func TestNewClient_MalformedSchemeDoesNotLeakCredentials(t *testing.T) {
 	}
 }
 
-func TestNewClient_UnbracketedIPv6Normalized(t *testing.T) {
-	client, err := NewClient("::1:2222", "secret")
-	if err != nil {
-		t.Fatalf("unexpected error creating client: %v", err)
-	}
-
-	if client.baseURL != "http://[::1]:2222" {
-		t.Fatalf("unexpected baseURL: %s", client.baseURL)
-	}
-}
-
-func TestNewClient_UnbracketedIPv6WithoutPortRejected(t *testing.T) {
-	if _, err := NewClient("::1", "secret"); err == nil {
-		t.Fatal("expected error for unbracketed IPv6 without a port")
+func TestNewClient_AcceptsNonStrictHostnames(t *testing.T) {
+	for _, raw := range []string{
+		"pal_server:17999",
+		"foo..bar.com:17999",
+		strings.Repeat("a", 64) + ".com:17999",
+	} {
+		if _, err := NewClient(raw, "secret"); err != nil {
+			t.Fatalf("NewClient(%q) failed: %v", raw, err)
+		}
 	}
 }
 
-func TestNewClient_UnbracketedIPv6WithZoneNormalized(t *testing.T) {
-	client, err := NewClient("fe80::1%eth0:2222", "secret")
-	if err != nil {
-		t.Fatalf("unexpected error creating client: %v", err)
-	}
-
-	if client.baseURL != "http://[fe80::1%25eth0]:2222" {
-		t.Fatalf("unexpected baseURL: %s", client.baseURL)
-	}
-}
-
-func TestNewClient_UnbracketedIPv6InvalidPortRejected(t *testing.T) {
-	for _, raw := range []string{"::1:0", "::1:65536", "::1:not-a-port"} {
+func TestNewClient_UnbracketedIPv6Rejected(t *testing.T) {
+	for _, raw := range []string{"::1", "::1:2222", "fe80::1%eth0:2222"} {
 		if _, err := NewClient(raw, "secret"); err == nil {
-			t.Fatalf("expected error for base URL %q", raw)
+			t.Fatalf("expected error for unbracketed IPv6 base URL %q", raw)
 		}
 	}
 }
@@ -250,38 +226,6 @@ func TestNewClient_TrailingDotHost(t *testing.T) {
 
 	if client.baseURL != "http://example.com.:17999" {
 		t.Fatalf("unexpected baseURL: %s", client.baseURL)
-	}
-}
-
-func TestNewClient_MaxLengthFQDN(t *testing.T) {
-	host253 := strings.Repeat("a", 63) + "." + strings.Repeat("b", 63) + "." + strings.Repeat("c", 63) + "." + strings.Repeat("d", 61)
-	if len(host253) != 253 {
-		t.Fatalf("test fixture has %d chars", len(host253))
-	}
-
-	if _, err := NewClient(host253+":17999", "secret"); err != nil {
-		t.Fatalf("253-char FQDN should be accepted: %v", err)
-	}
-	if _, err := NewClient(host253+".:17999", "secret"); err != nil {
-		t.Fatalf("253-char FQDN with trailing dot should be accepted: %v", err)
-	}
-
-	host254 := strings.Repeat("a", 63) + "." + strings.Repeat("b", 63) + "." + strings.Repeat("c", 63) + "." + strings.Repeat("d", 62)
-	if len(host254) != 254 {
-		t.Fatalf("test fixture has %d chars", len(host254))
-	}
-
-	if _, err := NewClient(host254+":17999", "secret"); err == nil {
-		t.Fatal("254-char FQDN should be rejected")
-	}
-	if _, err := NewClient(host254+".:17999", "secret"); err == nil {
-		t.Fatal("255-char FQDN with trailing dot should be rejected")
-	}
-}
-
-func TestNewClient_LabelLongerThan63CharsRejected(t *testing.T) {
-	if _, err := NewClient(strings.Repeat("a", 64)+".com:17999", "secret"); err == nil {
-		t.Fatal("expected error for a DNS label longer than 63 characters")
 	}
 }
 
@@ -1951,12 +1895,6 @@ func TestBuildURL_AddsLeadingSlash(t *testing.T) {
 
 	if got := client.buildURL("info"); got != "http://127.0.0.1:17999/v1/api/info" {
 		t.Fatalf("unexpected target: %s", got)
-	}
-}
-
-func TestNormalizeBaseURL_Empty(t *testing.T) {
-	if _, err := normalizeBaseURL("", defaultPort); err == nil {
-		t.Fatal("expected error for an empty base URL")
 	}
 }
 
