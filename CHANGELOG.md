@@ -25,6 +25,8 @@ while on `v0.x`, breaking changes bump the minor version.
   lint, tests and vulnerability scans.
 - The internal transport keeps only the proxy, TLS and timeout settings that
   affect this client; idle-connection tuning was removed.
+- The fuzz workflow delegates target discovery to `make fuzz`, and `make fmt`
+  no longer runs `gofmt` redundantly with `gofumpt`.
 - Updated the pinned `gofumpt` and `goimports` versions.
 - Document that `main` requires a pull request and `CI success`.
 
