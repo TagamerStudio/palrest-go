@@ -112,15 +112,15 @@ type Client struct {
 }
 
 // APIError represents an HTTP response with status code 300 or greater
-// returned by the REST API. ResponseBody is best-effort decoded as JSON; when
-// decoding fails it contains trimmed raw text, and it is nil for an empty body.
-// Error bodies are capped at 1 KiB and are undocumented, so ResponseBody is
-// intended for diagnostics rather than stable application logic.
+// returned by the REST API. ResponseBody is the trimmed raw response body,
+// capped at 1 KiB, and is empty when the body is empty. Error bodies are
+// undocumented, so ResponseBody is intended for diagnostics rather than stable
+// application logic.
 type APIError struct {
 	StatusCode   int
 	Method       string
 	Path         string
-	ResponseBody any
+	ResponseBody string
 }
 
 // Error returns a safe summary of the HTTP error without including
@@ -382,7 +382,7 @@ func (c *Client) readResponse(resp *http.Response, method, path string) ([]byte,
 			StatusCode:   resp.StatusCode,
 			Method:       method,
 			Path:         path,
-			ResponseBody: decodeResponseBody(bodyBytes),
+			ResponseBody: strings.TrimSpace(string(bodyBytes)),
 		}
 	}
 
@@ -409,20 +409,6 @@ func (c *Client) readResponse(resp *http.Response, method, path string) ([]byte,
 	}
 
 	return bodyBytes, resp.Header.Get("Content-Type"), nil
-}
-
-// decodeResponseBody best-effort decodes an error body for APIError logging.
-// Error bodies are undocumented, so raw text is kept when JSON decoding fails.
-// The caller caps the body at maxErrorBodyBytes before this runs.
-func decodeResponseBody(body []byte) any {
-	if len(body) == 0 {
-		return nil
-	}
-	var payload any
-	if err := json.Unmarshal(body, &payload); err != nil {
-		return strings.TrimSpace(string(body))
-	}
-	return payload
 }
 
 func (c *Client) getInto(ctx context.Context, path string, out any) error {

@@ -31,8 +31,8 @@
 // # Errors
 //
 // HTTP responses with status 300 or greater are returned as *APIError carrying
-// the status code, method, path and a best-effort response body for logging.
-// The body is capped at 1 KiB and is not a stable schema. Transport and
+// the status code, method, path and the trimmed response body for logging. The
+// body is capped at 1 KiB and is not a stable schema. Transport and
 // decoding failures are returned as ordinary errors. GET responses with an
 // empty or JSON-null body are treated as protocol errors. POST endpoints treat
 // any 2xx response as success. The response body is not interpreted or required.

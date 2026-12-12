@@ -17,6 +17,8 @@ while on `v0.x`, breaking changes bump the minor version.
 - Base URL normalization no longer validates DNS labels; hostnames are accepted
   as parsed by the standard URL parser. Unbracketed IPv6 literals are rejected,
   and bracketed zone-scoped IPv6 addresses remain supported.
+- `APIError.ResponseBody` is now the trimmed raw body string (capped at 1 KiB)
+  instead of a decoded JSON value.
 - CI enforces a 90% project coverage floor, discovers fuzz targets dynamically,
   uploads failing corpora, and adds CodeQL and actionlint.
 - Updated the pinned `gofumpt` and `goimports` versions.

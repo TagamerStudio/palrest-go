@@ -10,7 +10,7 @@ Typed Go client for the official Palworld server REST API.
   everything explicitly (URL, credentials, options). Environment reads are the
   caller's responsibility.
 - Error bodies of the Palworld REST API are undocumented — do not rely on or
-  expose them as structured data. `APIError` keeps the decoded body only for
+  expose them as structured data. `APIError` keeps the raw body only for
   logging.
 
 ## Coding conventions

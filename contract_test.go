@@ -96,8 +96,8 @@ func assertContractError(t *testing.T, endpoint contractEndpoint, status int) {
 	if apiErr.Path != endpoint.path {
 		t.Errorf("unexpected path: got %q, want %q", apiErr.Path, endpoint.path)
 	}
-	if apiErr.ResponseBody == nil {
-		t.Error("expected a decoded error response body")
+	if apiErr.ResponseBody == "" {
+		t.Error("expected an error response body")
 	}
 }
 

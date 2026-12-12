@@ -357,6 +357,9 @@ func TestClient_ReturnsAPIError(t *testing.T) {
 	if apiErr.Path != "/metrics" {
 		t.Fatalf("unexpected path: %s", apiErr.Path)
 	}
+	if apiErr.ResponseBody != `{"error":"temporarily unavailable"}` {
+		t.Fatalf("unexpected body: %q", apiErr.ResponseBody)
+	}
 }
 
 func TestClient_NonJSONResponse(t *testing.T) {
@@ -814,8 +817,8 @@ func TestClient_ErrorBodyOverLimitStillReturnsAPIError(t *testing.T) {
 	if apiErr.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("unexpected status: %d", apiErr.StatusCode)
 	}
-	if body, ok := apiErr.ResponseBody.(string); !ok || len(body) > maxErrorBodyBytes {
-		t.Fatalf("unexpected error body: %T", apiErr.ResponseBody)
+	if len(apiErr.ResponseBody) == 0 || len(apiErr.ResponseBody) > maxErrorBodyBytes {
+		t.Fatalf("unexpected error body length: %d", len(apiErr.ResponseBody))
 	}
 }
 
@@ -1579,6 +1582,9 @@ func TestClient_APIError_ErrorString(t *testing.T) {
 	}
 	if strings.Contains(msg, "remote-secret") || strings.Contains(msg, "forged") {
 		t.Fatalf("response body leaked in error string: %s", msg)
+	}
+	if !strings.Contains(apiErr.ResponseBody, "remote-secret") {
+		t.Fatalf("response body was not preserved for diagnostics: %q", apiErr.ResponseBody)
 	}
 }
 

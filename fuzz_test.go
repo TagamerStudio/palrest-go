@@ -2,10 +2,7 @@ package palrest
 
 import (
 	"bytes"
-	"encoding/json"
 	"net/url"
-	"reflect"
-	"strings"
 	"testing"
 )
 
@@ -106,37 +103,4 @@ func assertFuzzActorPayload(t *testing.T, actor Actor) {
 			t.Fatalf("unknown actor allocated a concrete payload: %+v", actor)
 		}
 	}
-}
-
-func FuzzDecodeResponseBody(f *testing.F) {
-	for _, seed := range [][]byte{
-		[]byte(``),
-		[]byte(`null`),
-		[]byte(`{"error":"bad"}`),
-		[]byte(`not-json`),
-		[]byte(" \r\n error \t "),
-	} {
-		f.Add(seed)
-	}
-
-	f.Fuzz(func(t *testing.T, data []byte) {
-		got := decodeResponseBody(data)
-		if len(data) == 0 {
-			if got != nil {
-				t.Fatalf("empty body decoded as %#v", got)
-			}
-			return
-		}
-
-		var expected any
-		if err := json.Unmarshal(data, &expected); err == nil {
-			if !reflect.DeepEqual(got, expected) {
-				t.Fatalf("JSON body decoded differently: got %#v, want %#v", got, expected)
-			}
-			return
-		}
-		if text, ok := got.(string); !ok || text != strings.TrimSpace(string(data)) {
-			t.Fatalf("invalid JSON body was not preserved as trimmed text: %#v", got)
-		}
-	})
 }

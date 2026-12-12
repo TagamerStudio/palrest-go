@@ -137,14 +137,14 @@ _, err := client.GetServerMetrics(ctx)
 var apiErr *palrest.APIError
 if errors.As(err, &apiErr) {
     // apiErr.StatusCode, apiErr.Method, apiErr.Path,
-    // apiErr.ResponseBody (best-effort decoded JSON or trimmed raw text)
+    // apiErr.ResponseBody (trimmed raw body text, capped at 1 KiB)
 }
 ```
 
 The official API documents `200`/`400`/`401` for most
 endpoints (`/game-data` documents only `200`/`401`); error bodies are
 undocumented, may vary between versions and are capped at 1 KiB. An empty
-error body produces a nil `ResponseBody`; non-JSON bodies are kept as trimmed
+error body produces an empty `ResponseBody`; all bodies are kept as trimmed
 text. Treat `ResponseBody` as diagnostic data rather than a stable schema.
 Transport and response-decoding failures are returned as ordinary errors, not
 `*APIError`. GET responses with an empty or JSON-`null` body are treated as
