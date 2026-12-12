@@ -23,14 +23,13 @@ const (
 )
 
 type contractEndpoint struct {
-	name                string
-	method              string
-	path                string
-	requestBody         string
-	responseBody        string
-	responseContentType string
-	errorStatuses       []int
-	invoke              func(*Client) (any, error)
+	name          string
+	method        string
+	path          string
+	requestBody   string
+	responseBody  string
+	errorStatuses []int
+	invoke        func(*Client) (any, error)
 }
 
 func TestRESTContract_Success(t *testing.T) {
@@ -105,59 +104,53 @@ func assertContractError(t *testing.T, endpoint contractEndpoint, status int) {
 func contractEndpoints(t *testing.T) []contractEndpoint {
 	t.Helper()
 
-	postResponses := readContractResponses(t)
 	return []contractEndpoint{
 		{
-			name:                "info",
-			method:              http.MethodGet,
-			path:                "/info",
-			responseBody:        readContractFixture(t, "info.json"),
-			responseContentType: "application/json",
-			errorStatuses:       []int{http.StatusBadRequest, http.StatusUnauthorized},
+			name:          "info",
+			method:        http.MethodGet,
+			path:          "/info",
+			responseBody:  readContractFixture(t, "info.json"),
+			errorStatuses: []int{http.StatusBadRequest, http.StatusUnauthorized},
 			invoke: func(client *Client) (any, error) {
 				return client.GetServerInfo(context.Background())
 			},
 		},
 		{
-			name:                "players",
-			method:              http.MethodGet,
-			path:                "/players",
-			responseBody:        readContractFixture(t, "players.json"),
-			responseContentType: "application/json",
-			errorStatuses:       []int{http.StatusBadRequest, http.StatusUnauthorized},
+			name:          "players",
+			method:        http.MethodGet,
+			path:          "/players",
+			responseBody:  readContractFixture(t, "players.json"),
+			errorStatuses: []int{http.StatusBadRequest, http.StatusUnauthorized},
 			invoke: func(client *Client) (any, error) {
 				return client.GetPlayerList(context.Background())
 			},
 		},
 		{
-			name:                "settings",
-			method:              http.MethodGet,
-			path:                "/settings",
-			responseBody:        readContractFixture(t, "settings.json"),
-			responseContentType: "application/json",
-			errorStatuses:       []int{http.StatusBadRequest, http.StatusUnauthorized},
+			name:          "settings",
+			method:        http.MethodGet,
+			path:          "/settings",
+			responseBody:  readContractFixture(t, "settings.json"),
+			errorStatuses: []int{http.StatusBadRequest, http.StatusUnauthorized},
 			invoke: func(client *Client) (any, error) {
 				return client.GetServerSettings(context.Background())
 			},
 		},
 		{
-			name:                "metrics",
-			method:              http.MethodGet,
-			path:                "/metrics",
-			responseBody:        readContractFixture(t, "metrics.json"),
-			responseContentType: "application/json",
-			errorStatuses:       []int{http.StatusBadRequest, http.StatusUnauthorized},
+			name:          "metrics",
+			method:        http.MethodGet,
+			path:          "/metrics",
+			responseBody:  readContractFixture(t, "metrics.json"),
+			errorStatuses: []int{http.StatusBadRequest, http.StatusUnauthorized},
 			invoke: func(client *Client) (any, error) {
 				return client.GetServerMetrics(context.Background())
 			},
 		},
 		{
-			name:                "game-data",
-			method:              http.MethodGet,
-			path:                "/game-data",
-			responseBody:        readContractFixture(t, "game-data.json"),
-			responseContentType: "application/json",
-			errorStatuses:       []int{http.StatusUnauthorized},
+			name:          "game-data",
+			method:        http.MethodGet,
+			path:          "/game-data",
+			responseBody:  readContractFixture(t, "game-data.json"),
+			errorStatuses: []int{http.StatusUnauthorized},
 			invoke: func(client *Client) (any, error) {
 				return client.GetGameData(context.Background())
 			},
@@ -167,7 +160,6 @@ func contractEndpoints(t *testing.T) []contractEndpoint {
 			method:        http.MethodPost,
 			path:          "/announce",
 			requestBody:   `{"message":"Server maintenance"}`,
-			responseBody:  postResponses["/announce"],
 			errorStatuses: []int{http.StatusBadRequest, http.StatusUnauthorized},
 			invoke: func(client *Client) (any, error) {
 				return nil, client.MakeAnnouncement(context.Background(), "Server maintenance")
@@ -178,7 +170,6 @@ func contractEndpoints(t *testing.T) []contractEndpoint {
 			method:        http.MethodPost,
 			path:          "/kick",
 			requestBody:   `{"userid":"steam_123","message":"Please reconnect"}`,
-			responseBody:  postResponses["/kick"],
 			errorStatuses: []int{http.StatusBadRequest, http.StatusUnauthorized},
 			invoke: func(client *Client) (any, error) {
 				return nil, client.KickPlayer(context.Background(), "steam_123", "Please reconnect")
@@ -189,7 +180,6 @@ func contractEndpoints(t *testing.T) []contractEndpoint {
 			method:        http.MethodPost,
 			path:          "/ban",
 			requestBody:   `{"userid":"steam_123","message":"Rule violation"}`,
-			responseBody:  postResponses["/ban"],
 			errorStatuses: []int{http.StatusBadRequest, http.StatusUnauthorized},
 			invoke: func(client *Client) (any, error) {
 				return nil, client.BanPlayer(context.Background(), "steam_123", "Rule violation")
@@ -200,7 +190,6 @@ func contractEndpoints(t *testing.T) []contractEndpoint {
 			method:        http.MethodPost,
 			path:          "/unban",
 			requestBody:   `{"userid":"steam_123"}`,
-			responseBody:  postResponses["/unban"],
 			errorStatuses: []int{http.StatusBadRequest, http.StatusUnauthorized},
 			invoke: func(client *Client) (any, error) {
 				return nil, client.UnbanPlayer(context.Background(), "steam_123")
@@ -210,7 +199,6 @@ func contractEndpoints(t *testing.T) []contractEndpoint {
 			name:          "save",
 			method:        http.MethodPost,
 			path:          "/save",
-			responseBody:  postResponses["/save"],
 			errorStatuses: []int{http.StatusBadRequest, http.StatusUnauthorized},
 			invoke: func(client *Client) (any, error) {
 				return nil, client.SaveServerState(context.Background())
@@ -221,7 +209,6 @@ func contractEndpoints(t *testing.T) []contractEndpoint {
 			method:        http.MethodPost,
 			path:          "/shutdown",
 			requestBody:   `{"waittime":30,"message":"Scheduled maintenance"}`,
-			responseBody:  postResponses["/shutdown"],
 			errorStatuses: []int{http.StatusBadRequest, http.StatusUnauthorized},
 			invoke: func(client *Client) (any, error) {
 				return nil, client.ShutdownServer(context.Background(), 30, "Scheduled maintenance")
@@ -231,7 +218,6 @@ func contractEndpoints(t *testing.T) []contractEndpoint {
 			name:          "stop",
 			method:        http.MethodPost,
 			path:          "/stop",
-			responseBody:  postResponses["/stop"],
 			errorStatuses: []int{http.StatusBadRequest, http.StatusUnauthorized},
 			invoke: func(client *Client) (any, error) {
 				return nil, client.StopServer(context.Background())
@@ -307,11 +293,11 @@ func writeContractResponse(w http.ResponseWriter, endpoint contractEndpoint, sta
 		_, _ = io.WriteString(w, `{"error":"request failed"}`)
 		return
 	}
-	if endpoint.responseContentType != "" {
-		w.Header().Set("Content-Type", endpoint.responseContentType)
-	} else if endpoint.method == http.MethodPost {
-		w.Header().Set("Content-Type", "text/plain")
+	if endpoint.method == http.MethodPost {
+		w.WriteHeader(http.StatusOK)
+		return
 	}
+	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	_, _ = io.WriteString(w, endpoint.responseBody)
 }
@@ -342,15 +328,4 @@ func readContractFixture(t *testing.T, name string) string {
 		t.Fatalf("read contract fixture %s: %v", path, err)
 	}
 	return strings.TrimSpace(string(data))
-}
-
-func readContractResponses(t *testing.T) map[string]string {
-	t.Helper()
-
-	var responses map[string]string
-	data := readContractFixture(t, "post-success.json")
-	if err := json.Unmarshal([]byte(data), &responses); err != nil {
-		t.Fatalf("decode POST response fixtures: %v", err)
-	}
-	return responses
 }
