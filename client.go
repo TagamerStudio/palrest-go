@@ -130,17 +130,6 @@ func (e *APIError) Error() string {
 	return fmt.Sprintf("rest api error: status=%d method=%s path=%s", e.StatusCode, e.Method, e.Path)
 }
 
-// String returns a redacted representation of the client without its password
-// or internal HTTP client.
-func (c Client) String() string {
-	return c.redacted()
-}
-
-// GoString returns a redacted Go-syntax representation of the client.
-func (c Client) GoString() string {
-	return c.redacted()
-}
-
 func (c Client) redacted() string {
 	timeout := c.timeout.String()
 	if !c.ownClient {
