@@ -191,8 +191,8 @@ type GameData struct {
 // Actor is a single actor in the world snapshot. The server returns a
 // discriminated union of Character and PalBox kinds (see CharacterActor and
 // PalBoxActor); UnmarshalJSON populates the pointer matching the Type
-// discriminator. MarshalJSON preserves that flat representation. Actor kinds
-// introduced by future server versions keep Type set with both pointers nil.
+// discriminator. MarshalJSON uses the flat API format. Fields not modeled by
+// this library are discarded on decode; for unknown kinds only Type is kept.
 type Actor struct {
 	Type      string          `json:"Type"`
 	Character *CharacterActor `json:"Character,omitempty"`

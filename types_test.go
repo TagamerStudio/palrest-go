@@ -26,7 +26,6 @@ func TestActor_JSONRoundTrip(t *testing.T) {
 	}{
 		{"character", `{"Type":"Character","InstanceID":"char-1","HP":42}`},
 		{"pal box", `{"Type":"PalBox","GuildID":"guild-1","LocationX":12.5}`},
-		{"unknown kind", `{"Type":"FutureKind"}`},
 		{"null", `null`},
 	}
 	for _, tt := range tests {
@@ -47,6 +46,21 @@ func TestActor_JSONRoundTrip(t *testing.T) {
 				t.Fatalf("round-trip changed the actor: input %s, output %s", tt.payload, data)
 			}
 		})
+	}
+}
+
+func TestActor_UnknownKindKeepsOnlyType(t *testing.T) {
+	var actor Actor
+	if err := json.Unmarshal([]byte(`{"Type":"FutureKind","Foo":1}`), &actor); err != nil {
+		t.Fatalf("decode unknown actor: %v", err)
+	}
+	data, err := json.Marshal(actor)
+	if err != nil {
+		t.Fatalf("encode unknown actor: %v", err)
+	}
+	const want = `{"Type":"FutureKind"}`
+	if string(data) != want {
+		t.Fatalf("encoded actor = %s, want %s", data, want)
 	}
 }
 
