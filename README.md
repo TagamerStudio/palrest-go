@@ -73,7 +73,7 @@ func main() {
 |---------------------|-------------------------------------------------------------------------|
 | `WithTimeout(d)`    | HTTP timeout (default: 30s; values `<= 0` are ignored). Only applies to the internally created `http.Client`. |
 | `WithHTTPClient(c)` | Inject a custom `http.Client`; its own `Timeout`, redirect policy and `Transport` (including proxy and TLS behavior) are used as-is, `WithTimeout` is ignored and `Close()` becomes a no-op. A `nil` client is ignored and falls back to the default internal one. The internal client never follows redirects, ignores environment proxies (`HTTP_PROXY`/`HTTPS_PROXY`) and uses standard TLS verification by default. |
-| `WithMaxResponseBytes(n)` | Maximum accepted GET response body size in bytes (default: 10 MiB); values `<= 0` are ignored and larger responses fail with an error. Applies to every GET endpoint, including `/game-data`. API error bodies remain capped at 1 KiB, and POST success bodies are capped at a fixed 4 KiB and not interpreted. |
+| `WithMaxResponseBytes(n)` | Maximum accepted GET response body size in bytes (default: 10 MiB); values `<= 0` are ignored and larger responses fail with an error. Applies to every GET endpoint, including `/game-data`. API error bodies remain capped at 1 KiB. |
 
 `baseURL` may be a host with an optional port or an `http://`/`https://` URL.
 IPv4 and bracketed IPv6 hosts are supported (for example, `[::1]:8212`).
@@ -150,12 +150,11 @@ Transport and response-decoding failures are returned as ordinary errors, not
 `*APIError`. GET responses with an empty or JSON-`null` body are treated as
 protocol errors. A syntactically valid JSON object with missing fields is
 decoded with zero values; the client does not enforce endpoint-specific
-required fields. POST success is determined by the HTTP status: any 2xx
-response is success, provided its body does not exceed the 4 KiB cap. The body
-is not interpreted, so an empty or unexpected body does not turn a successful
-action into an error. The internally created client never follows HTTP
-redirects (3xx responses surface as errors); if you inject a client via
-`WithHTTPClient`, its redirect policy applies.
+required fields. For POSTs, any 2xx response is success: the client discards the
+body without checking its content, size or readability. A proxy that returns
+an error page with a 2xx status will therefore appear successful. The internally
+created client never follows HTTP redirects (3xx responses surface as errors);
+if you inject a client via `WithHTTPClient`, its redirect policy applies.
 
 ## Development
 

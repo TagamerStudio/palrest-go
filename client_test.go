@@ -484,22 +484,43 @@ func TestClient_FormatInjectedClientShowsTimeoutNAT(t *testing.T) {
 	}
 }
 
-func TestClient_Post_RejectsOversizedSuccessBody(t *testing.T) {
-	handler := http.NewServeMux()
-	handler.HandleFunc("/v1/api/save", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"data":"` + strings.Repeat("x", postResponseLimitBytes+64) + `"}`))
-	})
-	srv := httptest.NewServer(handler)
-	defer srv.Close()
-
-	client, err := NewClient(srv.URL, "secret")
+func TestClient_Post_DiscardsLargeSuccessBody(t *testing.T) {
+	body := strings.NewReader(strings.Repeat("x", 2*drainLimitBytes))
+	client, err := NewClient("127.0.0.1:17999", "secret", WithHTTPClient(&http.Client{
+		Transport: faultInjectionTransport{statusCode: http.StatusOK, body: io.NopCloser(body)},
+	}))
 	if err != nil {
-		t.Fatalf("error creating client: %v", err)
+		t.Fatalf("NewClient failed: %v", err)
 	}
 
-	if err := client.SaveServerState(context.Background()); err == nil {
-		t.Fatal("expected error for oversized POST success body")
+	if err := client.SaveServerState(context.Background()); err != nil {
+		t.Fatalf("large POST body should not turn success into an error: %v", err)
+	}
+	if read := int(body.Size()) - body.Len(); read > drainLimitBytes {
+		t.Fatalf("read %d bytes of discarded body, want at most %d", read, drainLimitBytes)
+	}
+}
+
+func TestClient_Post_ReadErrorDoesNotOverrideStatus(t *testing.T) {
+	for _, tt := range []struct {
+		status  int
+		wantErr bool
+	}{
+		{http.StatusOK, false},
+		{http.StatusSwitchingProtocols, true},
+		{http.StatusInternalServerError, true},
+	} {
+		t.Run(http.StatusText(tt.status), func(t *testing.T) {
+			client, err := NewClient("127.0.0.1:17999", "secret", WithHTTPClient(&http.Client{
+				Transport: faultInjectionTransport{statusCode: tt.status, readErr: io.ErrUnexpectedEOF},
+			}))
+			if err != nil {
+				t.Fatalf("NewClient failed: %v", err)
+			}
+			if err := client.SaveServerState(context.Background()); (err != nil) != tt.wantErr {
+				t.Fatalf("SaveServerState returned %v for status %d, want error: %t", err, tt.status, tt.wantErr)
+			}
+		})
 	}
 }
 

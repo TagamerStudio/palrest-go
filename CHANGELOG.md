@@ -12,9 +12,8 @@ while on `v0.x`, breaking changes bump the minor version.
 - `scripts/capture-contract.sh` for capturing GET fixtures from a live server.
 
 ### Changed
-- POST success is now determined only by the HTTP status. Exact plain-text
-  confirmation matching and Content-Type enforcement were removed; response
-  bodies remain capped at 4 KiB.
+- POST success is now determined only by the HTTP status. Confirmation text,
+  Content-Type, and body size no longer affect a 2xx response.
 - Base URL normalization no longer validates DNS labels; hostnames are accepted
   as parsed by the standard URL parser. Unbracketed IPv6 literals are rejected,
   and bracketed zone-scoped IPv6 addresses remain supported.

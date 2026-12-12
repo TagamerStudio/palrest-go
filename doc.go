@@ -35,8 +35,7 @@
 // The body is capped at 1 KiB and is not a stable schema. Transport and
 // decoding failures are returned as ordinary errors. GET responses with an
 // empty or JSON-null body are treated as protocol errors. POST endpoints treat
-// any 2xx response as success unless the response body exceeds the 4 KiB cap;
-// the body is not interpreted.
+// any 2xx response as success. The response body is not interpreted or required.
 //
 // # Security
 //

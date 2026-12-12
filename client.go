@@ -32,10 +32,6 @@ const (
 
 	maxIdleConnsPerHost = 16
 
-	// postResponseLimitBytes caps success response bodies of POST endpoints;
-	// the body is not interpreted, so a small cap is enough.
-	postResponseLimitBytes = 4 << 10
-
 	userAgent = "palrest-go"
 )
 
@@ -55,8 +51,7 @@ func WithTimeout(timeout time.Duration) Option {
 
 // WithMaxResponseBytes sets the maximum accepted GET response body size in
 // bytes. Larger GET responses fail with an error. Values <= 0 are ignored.
-// API error bodies retain their 1 KiB cap, and POST responses retain their
-// fixed 4 KiB cap. The default GET limit is 10 MiB.
+// API error bodies retain their 1 KiB cap. The default GET limit is 10 MiB.
 func WithMaxResponseBytes(maxBytes int) Option {
 	return func(c *Client) {
 		if maxBytes > 0 {
@@ -345,13 +340,7 @@ func validatePort(port string) (string, error) {
 // Generic helpers
 // ---------------------------------------------------------------------------
 
-// request performs an HTTP call and returns the raw response body together
-// with the response Content-Type. maxBytes bounds the accepted response body
-// size for success responses; error bodies are read under maxErrorBodyBytes
-// regardless. Error and oversized success bodies are drained up to
-// drainLimitBytes so the connection can be reused when the drain consumed
-// the whole body; a larger remaining body forces the connection to close.
-func (c *Client) request(ctx context.Context, method, path string, body any, maxBytes int) ([]byte, string, error) {
+func (c *Client) request(ctx context.Context, method, path string, body any) ([]byte, string, error) {
 	if c == nil || c.client == nil {
 		return nil, "", errors.New("client is not initialized; use NewClient")
 	}
@@ -386,11 +375,16 @@ func (c *Client) request(ctx context.Context, method, path string, body any, max
 	if err != nil {
 		return nil, "", fmt.Errorf("%s %s: %w", method, target, err)
 	}
+	defer func() { _ = resp.Body.Close() }()
+	return c.readResponse(resp, method, path)
+}
 
+// readResponse returns the body and Content-Type for successful GET requests.
+// Successful POST bodies are discarded with a best-effort bounded drain.
+func (c *Client) readResponse(resp *http.Response, method, path string) ([]byte, string, error) {
 	if resp.StatusCode >= http.StatusMultipleChoices {
 		bodyBytes, readErr := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodyBytes))
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, drainLimitBytes))
-		_ = resp.Body.Close()
 		if readErr != nil {
 			return nil, "", fmt.Errorf("failed to read error response body: %w", readErr)
 		}
@@ -402,8 +396,15 @@ func (c *Client) request(ctx context.Context, method, path string, body any, max
 		}
 	}
 
-	defer func() { _ = resp.Body.Close() }()
+	if method == http.MethodPost {
+		if resp.StatusCode < http.StatusOK {
+			return nil, "", fmt.Errorf("POST %s: unexpected HTTP status %d", path, resp.StatusCode)
+		}
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, drainLimitBytes))
+		return nil, "", nil
+	}
 
+	maxBytes := c.maxBodyBytes
 	if maxBytes == math.MaxInt {
 		maxBytes = math.MaxInt - 1
 	}
@@ -434,37 +435,29 @@ func decodeResponseBody(body []byte) any {
 	return payload
 }
 
-func (c *Client) requestInto(ctx context.Context, method, path string, body, out any, maxBytes int) error {
-	bodyBytes, contentType, err := c.request(ctx, method, path, body, maxBytes)
+func (c *Client) getInto(ctx context.Context, path string, out any) error {
+	bodyBytes, contentType, err := c.request(ctx, http.MethodGet, path, nil)
 	if err != nil {
 		return err
 	}
 	if len(bodyBytes) == 0 {
-		return fmt.Errorf("%s %s: empty response body", method, path)
+		return fmt.Errorf("GET %s: empty response body", path)
 	}
 	if bytes.Equal(bytes.TrimSpace(bodyBytes), []byte("null")) {
-		return fmt.Errorf("%s %s: unexpected null response body", method, path)
+		return fmt.Errorf("GET %s: unexpected null response body", path)
 	}
 	if err := json.Unmarshal(bodyBytes, out); err != nil {
 		if contentType == "" {
 			contentType = "unknown"
 		}
-		return fmt.Errorf("failed to decode %s %s (content-type %q): %w", method, path, contentType, err)
+		return fmt.Errorf("failed to decode GET %s (content-type %q): %w", path, contentType, err)
 	}
 	return nil
 }
 
-func (c *Client) getInto(ctx context.Context, path string, out any) error {
-	if c == nil || c.client == nil {
-		return errors.New("client is not initialized; use NewClient")
-	}
-	return c.requestInto(ctx, http.MethodGet, path, nil, out, c.maxBodyBytes)
-}
-
-// post performs an HTTP POST and treats any 2xx response as success, subject
-// to the postResponseLimitBytes body cap. The response body is not interpreted.
+// post performs an HTTP POST and treats any 2xx response as success.
 func (c *Client) post(ctx context.Context, path string, body any) error {
-	_, _, err := c.request(ctx, http.MethodPost, path, body, postResponseLimitBytes)
+	_, _, err := c.request(ctx, http.MethodPost, path, body)
 	return err
 }
 
