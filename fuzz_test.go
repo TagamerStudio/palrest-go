@@ -81,7 +81,10 @@ func assertFuzzActorState(t *testing.T, data []byte) {
 		return
 	}
 	if actor.Type == "" {
-		t.Fatal("successful non-null decode has empty Type")
+		if actor != (Actor{}) {
+			t.Fatalf("actor without Type should stay zeroed: %+v", actor)
+		}
+		return
 	}
 	assertFuzzActorPayload(t, actor)
 }

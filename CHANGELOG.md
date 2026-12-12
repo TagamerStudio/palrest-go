@@ -19,6 +19,9 @@ while on `v0.x`, breaking changes bump the minor version.
   and bracketed zone-scoped IPv6 addresses remain supported.
 - `APIError.ResponseBody` is now the trimmed raw body string (capped at 1 KiB)
   instead of a decoded JSON value.
+- `Actor` marshaling now normalizes the `Type` discriminator and rejects
+  inconsistent payload combinations; actors without `Type` no longer invalidate
+  the whole `/game-data` snapshot.
 - CI enforces a 90% project coverage floor, discovers fuzz targets dynamically,
   uploads failing corpora, and adds CodeQL and actionlint.
 - The release workflow relies on the `CI success` check instead of rerunning

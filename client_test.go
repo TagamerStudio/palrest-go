@@ -839,16 +839,16 @@ func TestClient_GetGameData_NullActorKept(t *testing.T) {
 	}
 }
 
-func TestClient_GetGameData_MissingType(t *testing.T) {
-	client := testClientServing(t, "/v1/api/game-data", `{
+func TestClient_GetGameData_MissingTypeTolerated(t *testing.T) {
+	data := fetchGameData(t, `{
 		"Time": "2026-06-17 13:00:40",
 		"FPS": 60,
 		"AverageFPS": 30,
 		"ActorData": [{"InstanceID": "char-1"}]
 	}`)
 
-	if _, err := client.GetGameData(context.Background()); err == nil {
-		t.Fatal("expected error for actor without Type discriminator")
+	if len(data.ActorData) != 1 || data.ActorData[0] != (Actor{}) {
+		t.Fatalf("actor without Type should stay zeroed: %+v", data.ActorData)
 	}
 }
 

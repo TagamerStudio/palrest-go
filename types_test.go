@@ -19,6 +19,48 @@ func TestActor_UnmarshalJSON_Null(t *testing.T) {
 	}
 }
 
+func TestActor_MarshalJSON_Consistency(t *testing.T) {
+	tests := []struct {
+		name          string
+		actor         Actor
+		wantType      string
+		wantCharacter bool
+		wantPalBox    bool
+	}{
+		{"infers character", Actor{Character: &CharacterActor{InstanceID: "char-1"}}, "Character", true, false},
+		{"infers pal box", Actor{PalBox: &PalBoxActor{GuildID: "guild-1"}}, "PalBox", false, true},
+		{"wrapper type wins", Actor{Type: "Character", Character: &CharacterActor{Type: "PalBox", InstanceID: "char-1"}}, "Character", true, false},
+		{"type only", Actor{Type: "FutureKind"}, "FutureKind", false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			data, err := json.Marshal(tt.actor)
+			if err != nil {
+				t.Fatalf("marshal actor: %v", err)
+			}
+			var got Actor
+			if err := json.Unmarshal(data, &got); err != nil {
+				t.Fatalf("decode actor: %v", err)
+			}
+			if got.Type != tt.wantType || (got.Character != nil) != tt.wantCharacter || (got.PalBox != nil) != tt.wantPalBox {
+				t.Fatalf("unexpected actor after round-trip: %+v", got)
+			}
+		})
+	}
+}
+
+func TestActor_MarshalJSON_RejectsInconsistentState(t *testing.T) {
+	for _, actor := range []Actor{
+		{Type: "Character", Character: &CharacterActor{}, PalBox: &PalBoxActor{}},
+		{Type: "PalBox", Character: &CharacterActor{}},
+		{Type: "Character", PalBox: &PalBoxActor{}},
+	} {
+		if _, err := json.Marshal(actor); err == nil {
+			t.Fatalf("expected error for inconsistent actor: %+v", actor)
+		}
+	}
+}
+
 func TestActor_JSONRoundTrip(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -64,30 +106,19 @@ func TestActor_UnknownKindKeepsOnlyType(t *testing.T) {
 	}
 }
 
-func TestActor_UnmarshalJSON_MissingType(t *testing.T) {
-	var actor Actor
-
-	dec := json.NewDecoder(strings.NewReader(`{"InstanceID":"char-1"}`))
-	if err := dec.Decode(&actor); err == nil {
-		t.Fatal("expected error for actor without Type discriminator")
-	}
-}
-
-func TestActor_UnmarshalJSON_NullTypeRejected(t *testing.T) {
-	var actor Actor
-
-	dec := json.NewDecoder(strings.NewReader(`{"Type":null,"InstanceID":"char-1"}`))
-	if err := dec.Decode(&actor); err == nil {
-		t.Fatal("expected error for null Type discriminator")
-	}
-}
-
-func TestActor_UnmarshalJSON_EmptyTypeRejected(t *testing.T) {
-	var actor Actor
-
-	dec := json.NewDecoder(strings.NewReader(`{"Type":""}`))
-	if err := dec.Decode(&actor); err == nil {
-		t.Fatal("expected error for empty Type discriminator")
+func TestActor_UnmarshalJSON_ToleratesMissingType(t *testing.T) {
+	for _, payload := range []string{
+		`{"InstanceID":"char-1"}`,
+		`{"Type":null,"InstanceID":"char-1"}`,
+		`{"Type":""}`,
+	} {
+		var actor Actor
+		if err := json.Unmarshal([]byte(payload), &actor); err != nil {
+			t.Fatalf("decode %s: %v", payload, err)
+		}
+		if actor != (Actor{}) {
+			t.Fatalf("actor with no Type should stay zeroed: %+v", actor)
+		}
 	}
 }
 

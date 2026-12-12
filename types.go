@@ -245,18 +245,38 @@ type PalBoxActor struct {
 // MarshalJSON encodes the payload selected by Type in the flat API format.
 // A zero Actor encodes as JSON null.
 func (a Actor) MarshalJSON() ([]byte, error) {
+	if a.Character != nil && a.PalBox != nil {
+		return nil, errors.New("actor has both Character and PalBox payloads")
+	}
+
 	switch {
-	case a.Type == "Character" && a.Character != nil:
+	case a.Character != nil:
+		actorType := a.Type
+		if actorType == "" {
+			actorType = a.Character.Type
+		}
+		if actorType == "" {
+			actorType = "Character"
+		}
+		if actorType != "Character" {
+			return nil, fmt.Errorf("actor type %q does not match Character payload", actorType)
+		}
 		payload := *a.Character
-		if payload.Type == "" {
-			payload.Type = a.Type
-		}
+		payload.Type = actorType
 		return json.Marshal(payload)
-	case a.Type == "PalBox" && a.PalBox != nil:
-		payload := *a.PalBox
-		if payload.Type == "" {
-			payload.Type = a.Type
+	case a.PalBox != nil:
+		actorType := a.Type
+		if actorType == "" {
+			actorType = a.PalBox.Type
 		}
+		if actorType == "" {
+			actorType = "PalBox"
+		}
+		if actorType != "PalBox" {
+			return nil, fmt.Errorf("actor type %q does not match PalBox payload", actorType)
+		}
+		payload := *a.PalBox
+		payload.Type = actorType
 		return json.Marshal(payload)
 	case a == (Actor{}):
 		return []byte("null"), nil
@@ -269,10 +289,10 @@ func (a Actor) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON decodes the actor payload and populates the pointer matching
 // the Type discriminator. Unknown non-empty Type values are kept on the Actor
-// without an error to stay compatible with future server versions. Object
-// payloads with a missing, null or empty Type are rejected; a JSON null actor
-// entry is accepted and leaves the Actor zeroed so that it does not invalidate
-// the whole snapshot.
+// without an error to stay compatible with future server versions. JSON null
+// entries and objects with a missing, null or empty Type are accepted and leave
+// the Actor zeroed so that one malformed entry does not invalidate the whole
+// snapshot.
 func (a *Actor) UnmarshalJSON(data []byte) error {
 	a.Character = nil
 	a.PalBox = nil
@@ -289,7 +309,7 @@ func (a *Actor) UnmarshalJSON(data []byte) error {
 		return fmt.Errorf("failed to decode actor discriminator: %w", err)
 	}
 	if header.Type == "" {
-		return errors.New("actor missing Type discriminator")
+		return nil
 	}
 
 	a.Type = header.Type
