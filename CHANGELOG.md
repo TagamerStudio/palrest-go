@@ -24,8 +24,6 @@ while on `v0.x`, breaking changes bump the minor version.
 - Document that `main` requires a pull request and `CI success`.
 
 ### Removed
-- `Actor.MarshalJSON`; actors are decode-only response types. Standard JSON
-  marshaling now emits the nested struct representation.
 - Codecov integration, including `codecov.yml`, the CI upload step and the
   README badge.
 - Scheduled Go tip workflow; the CI matrix continues to cover Go 1.26 and 1.27.

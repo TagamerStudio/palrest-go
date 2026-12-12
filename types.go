@@ -191,8 +191,8 @@ type GameData struct {
 // Actor is a single actor in the world snapshot. The server returns a
 // discriminated union of Character and PalBox kinds (see CharacterActor and
 // PalBoxActor); UnmarshalJSON populates the pointer matching the Type
-// discriminator. Actor kinds introduced by future server versions keep Type set
-// with both pointers nil.
+// discriminator. MarshalJSON preserves that flat representation. Actor kinds
+// introduced by future server versions keep Type set with both pointers nil.
 type Actor struct {
 	Type      string          `json:"Type"`
 	Character *CharacterActor `json:"Character,omitempty"`
@@ -240,6 +240,31 @@ type PalBoxActor struct {
 	LocationX float64 `json:"LocationX"`
 	LocationY float64 `json:"LocationY"`
 	LocationZ float64 `json:"LocationZ"`
+}
+
+// MarshalJSON encodes the payload selected by Type in the flat API format.
+// A zero Actor encodes as JSON null.
+func (a Actor) MarshalJSON() ([]byte, error) {
+	switch {
+	case a.Type == "Character" && a.Character != nil:
+		payload := *a.Character
+		if payload.Type == "" {
+			payload.Type = a.Type
+		}
+		return json.Marshal(payload)
+	case a.Type == "PalBox" && a.PalBox != nil:
+		payload := *a.PalBox
+		if payload.Type == "" {
+			payload.Type = a.Type
+		}
+		return json.Marshal(payload)
+	case a == (Actor{}):
+		return []byte("null"), nil
+	default:
+		return json.Marshal(struct {
+			Type string `json:"Type"`
+		}{Type: a.Type})
+	}
 }
 
 // UnmarshalJSON decodes the actor payload and populates the pointer matching

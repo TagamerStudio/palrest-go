@@ -2,6 +2,7 @@ package palrest
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -15,6 +16,37 @@ func TestActor_UnmarshalJSON_Null(t *testing.T) {
 	}
 	if actor.Type != "" || actor.Character != nil || actor.PalBox != nil {
 		t.Fatalf("null actor should stay zeroed: %+v", actor)
+	}
+}
+
+func TestActor_JSONRoundTrip(t *testing.T) {
+	tests := []struct {
+		name    string
+		payload string
+	}{
+		{"character", `{"Type":"Character","InstanceID":"char-1","HP":42}`},
+		{"pal box", `{"Type":"PalBox","GuildID":"guild-1","LocationX":12.5}`},
+		{"unknown kind", `{"Type":"FutureKind"}`},
+		{"null", `null`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var want Actor
+			if err := json.Unmarshal([]byte(tt.payload), &want); err != nil {
+				t.Fatalf("decode input: %v", err)
+			}
+			data, err := json.Marshal(want)
+			if err != nil {
+				t.Fatalf("encode actor: %v", err)
+			}
+			var got Actor
+			if err := json.Unmarshal(data, &got); err != nil {
+				t.Fatalf("decode round-trip payload %s: %v", data, err)
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("round-trip changed the actor: input %s, output %s", tt.payload, data)
+			}
+		})
 	}
 }
 
