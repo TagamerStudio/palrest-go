@@ -1412,9 +1412,15 @@ func TestClient_ErrorResponseReusesConnection(t *testing.T) {
 		t.Fatalf("error creating client: %v", err)
 	}
 
-	var connects atomic.Int32
+	var newConns, reusedConns atomic.Int32
 	ctx := httptrace.WithClientTrace(context.Background(), &httptrace.ClientTrace{
-		ConnectStart: func(_, _ string) { connects.Add(1) },
+		GotConn: func(info httptrace.GotConnInfo) {
+			if info.Reused {
+				reusedConns.Add(1)
+			} else {
+				newConns.Add(1)
+			}
+		},
 	})
 
 	for i := 0; i < 3; i++ {
@@ -1422,8 +1428,8 @@ func TestClient_ErrorResponseReusesConnection(t *testing.T) {
 			t.Fatal("expected APIError")
 		}
 	}
-	if connects.Load() != 1 {
-		t.Fatalf("drained error bodies should reuse the connection, got %d connections", connects.Load())
+	if newConns.Load() != 1 || reusedConns.Load() != 2 {
+		t.Fatalf("drained error bodies should reuse the connection: new=%d reused=%d", newConns.Load(), reusedConns.Load())
 	}
 }
 
@@ -1440,9 +1446,15 @@ func TestClient_OversizedResponseReusesConnection(t *testing.T) {
 		t.Fatalf("error creating client: %v", err)
 	}
 
-	var connects atomic.Int32
+	var newConns, reusedConns atomic.Int32
 	ctx := httptrace.WithClientTrace(context.Background(), &httptrace.ClientTrace{
-		ConnectStart: func(_, _ string) { connects.Add(1) },
+		GotConn: func(info httptrace.GotConnInfo) {
+			if info.Reused {
+				reusedConns.Add(1)
+			} else {
+				newConns.Add(1)
+			}
+		},
 	})
 
 	for i := 0; i < 3; i++ {
@@ -1450,8 +1462,8 @@ func TestClient_OversizedResponseReusesConnection(t *testing.T) {
 			t.Fatal("expected oversized response error")
 		}
 	}
-	if connects.Load() != 1 {
-		t.Fatalf("drained oversized bodies should reuse the connection, got %d connections", connects.Load())
+	if newConns.Load() != 1 || reusedConns.Load() != 2 {
+		t.Fatalf("drained oversized bodies should reuse the connection: new=%d reused=%d", newConns.Load(), reusedConns.Load())
 	}
 }
 
