@@ -55,6 +55,9 @@ func WithTimeout(timeout time.Duration) Option {
 func WithMaxResponseBytes(maxBytes int) Option {
 	return func(c *Client) {
 		if maxBytes > 0 {
+			if maxBytes == math.MaxInt {
+				maxBytes = math.MaxInt - 1
+			}
 			c.maxBodyBytes = maxBytes
 		}
 	}
@@ -150,9 +153,6 @@ func (c Client) Format(state fmt.State, _ rune) {
 // (it is not trimmed); pass it without accidental leading or trailing
 // whitespace.
 func NewClient(baseURL, password string, opts ...Option) (*Client, error) {
-	if strings.TrimSpace(baseURL) == "" {
-		return nil, errors.New("base URL is required")
-	}
 	if strings.TrimSpace(password) == "" {
 		return nil, errors.New("password is required")
 	}
@@ -212,9 +212,10 @@ func internalTransport() http.RoundTripper {
 // to call multiple times, and the Client can still issue new requests. Callers
 // normally close the client when they are done with it.
 func (c *Client) Close() error {
-	if c.ownClient {
-		c.client.CloseIdleConnections()
+	if c == nil || !c.ownClient {
+		return nil
 	}
+	c.client.CloseIdleConnections()
 	return nil
 }
 
@@ -255,7 +256,7 @@ func normalizeBaseURL(raw string) (string, error) {
 	if u.ForceQuery || u.RawQuery != "" {
 		return "", fmt.Errorf("base URL must not contain a query string: %q", redactUserinfo(u))
 	}
-	if u.Fragment != "" {
+	if u.Fragment != "" || strings.Contains(raw, "#") {
 		return "", fmt.Errorf("base URL must not contain a fragment: %q", redactUserinfo(u))
 	}
 
@@ -298,11 +299,11 @@ func redactUserinfo(u *url.URL) string {
 	return u.Scheme + "://" + host
 }
 
-// validatePort checks that port is a number within the valid TCP range and
-// returns it in canonical form without leading zeros. Only plain digit
-// strings are accepted (RFC 3986 ports contain no sign).
+// validatePort checks that a non-empty port is within the valid TCP range and
+// returns it in canonical form without leading zeros. Only plain digit strings
+// are accepted (RFC 3986 ports contain no sign).
 func validatePort(port string) (string, error) {
-	if port == "" || port[0] < '0' || port[0] > '9' {
+	if port[0] < '0' || port[0] > '9' {
 		return "", errors.New("invalid port")
 	}
 	n, err := strconv.Atoi(port)
@@ -362,11 +363,8 @@ func (c *Client) request(ctx context.Context, method, path string, body any) ([]
 // Successful POST bodies are discarded with a best-effort bounded drain.
 func (c *Client) readResponse(resp *http.Response, method, path string) ([]byte, string, error) {
 	if resp.StatusCode >= http.StatusMultipleChoices {
-		bodyBytes, readErr := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodyBytes))
+		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodyBytes))
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, drainLimitBytes))
-		if readErr != nil {
-			return nil, "", fmt.Errorf("failed to read error response body: %w", readErr)
-		}
 		return nil, "", &APIError{
 			StatusCode:   resp.StatusCode,
 			Method:       method,
@@ -384,9 +382,6 @@ func (c *Client) readResponse(resp *http.Response, method, path string) ([]byte,
 	}
 
 	maxBytes := c.maxBodyBytes
-	if maxBytes == math.MaxInt {
-		maxBytes = math.MaxInt - 1
-	}
 	bodyBytes, err := io.ReadAll(io.LimitReader(resp.Body, int64(maxBytes)+1))
 	if err != nil {
 		return nil, "", fmt.Errorf("failed to read response body: %w", err)

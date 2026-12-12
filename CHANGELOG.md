@@ -26,6 +26,11 @@ while on `v0.x`, breaking changes bump the minor version.
 - Updated the pinned `gofumpt` and `goimports` versions.
 - Document that `main` requires a pull request and `CI success`.
 
+### Fixed
+- Reject base URLs containing an empty fragment marker (`#`).
+- Make `Close` safe to call on a nil client.
+- Return `*APIError` when an error response body cannot be read.
+
 ### Security
 - Redact the password when formatting copied `Client` values with numeric verbs.
 - Keep the admin password out of process arguments in

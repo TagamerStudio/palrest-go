@@ -117,6 +117,7 @@ func TestNewClient_RejectsUnsupportedBaseURLs(t *testing.T) {
 		"http://127.0.0.1:8212?token=abc",
 		"http://127.0.0.1:8212?",
 		"http://127.0.0.1:8212#section",
+		"http://127.0.0.1:8212#",
 		"ftp://127.0.0.1:8212",
 		"http://admin:secret@127.0.0.1:8212",
 		"http://127.0.0.1:-1",
@@ -1504,7 +1505,7 @@ func (t faultInjectionTransport) RoundTrip(req *http.Request) (*http.Response, e
 	return &http.Response{StatusCode: t.statusCode, Body: body, Header: header, Request: req}, nil
 }
 
-func TestClient_ReadErrorOnErrorResponse(t *testing.T) {
+func TestClient_ReadErrorOnErrorResponseStillReturnsAPIError(t *testing.T) {
 	client, err := NewClient("127.0.0.1:17999", "secret", WithHTTPClient(&http.Client{
 		Transport: faultInjectionTransport{statusCode: http.StatusInternalServerError, readErr: errors.New("read failed")},
 	}))
@@ -1513,11 +1514,15 @@ func TestClient_ReadErrorOnErrorResponse(t *testing.T) {
 	}
 
 	_, err = client.GetServerMetrics(context.Background())
-	if err == nil {
-		t.Fatal("expected error")
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) {
+		t.Fatalf("expected APIError, got: %v", err)
 	}
-	if !strings.Contains(err.Error(), "failed to read error response body") {
-		t.Fatalf("unexpected error: %v", err)
+	if apiErr.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("unexpected status: %d", apiErr.StatusCode)
+	}
+	if apiErr.ResponseBody != "" {
+		t.Fatalf("unexpected partial body: %q", apiErr.ResponseBody)
 	}
 }
 
@@ -1675,6 +1680,9 @@ func TestClient_ZeroValueReturnsError(t *testing.T) {
 	}
 	if err := pointer.SaveServerState(context.Background()); err == nil {
 		t.Fatal("expected an error from a nil client")
+	}
+	if err := pointer.Close(); err != nil {
+		t.Fatalf("nil Close returned an error: %v", err)
 	}
 }
 
