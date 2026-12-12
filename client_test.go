@@ -793,6 +793,41 @@ func TestClient_GameDataRespectsGeneralCap(t *testing.T) {
 	}
 }
 
+func TestClient_APIErrorBodyTrimming(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		want string
+	}{
+		{name: "trimmed", body: "\r\n  error message \t\n", want: "error message"},
+		{name: "at limit", body: strings.Repeat("x", maxErrorBodyBytes), want: strings.Repeat("x", maxErrorBodyBytes)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			handler := http.NewServeMux()
+			handler.HandleFunc("/v1/api/metrics", func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(tt.body))
+			})
+			srv := httptest.NewServer(handler)
+			defer srv.Close()
+
+			client, err := NewClient(srv.URL, "secret")
+			if err != nil {
+				t.Fatalf("error creating client: %v", err)
+			}
+			_, err = client.GetServerMetrics(context.Background())
+			var apiErr *APIError
+			if !errors.As(err, &apiErr) {
+				t.Fatalf("expected APIError, got: %v", err)
+			}
+			if apiErr.ResponseBody != tt.want {
+				t.Fatalf("unexpected body: got %q, want %q", apiErr.ResponseBody, tt.want)
+			}
+		})
+	}
+}
+
 func TestClient_ErrorBodyOverLimitStillReturnsAPIError(t *testing.T) {
 	handler := http.NewServeMux()
 	handler.HandleFunc("/v1/api/metrics", func(w http.ResponseWriter, r *http.Request) {
