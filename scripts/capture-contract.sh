@@ -35,7 +35,7 @@ curl_config() {
 }
 
 for endpoint in info players settings metrics game-data; do
-	curl_config | curl -fsS --config - "$base/v1/api/$endpoint" -o "$out/$endpoint.json"
+	curl_config | curl -fsS --connect-timeout 10 --max-time 60 --config - "$base/v1/api/$endpoint" -o "$out/$endpoint.json"
 	printf 'captured %s\n' "$endpoint"
 done
 

@@ -20,8 +20,3 @@ linters:
   settings:
     gocognit:
       min-complexity: 15
-
-formatters:
-  enable:
-    - gofumpt
-    - goimports

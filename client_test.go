@@ -793,6 +793,41 @@ func TestClient_GameDataRespectsGeneralCap(t *testing.T) {
 	}
 }
 
+func TestClient_APIErrorBodyTrimming(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		want string
+	}{
+		{name: "trimmed", body: "\r\n  error message \t\n", want: "error message"},
+		{name: "at limit", body: strings.Repeat("x", maxErrorBodyBytes), want: strings.Repeat("x", maxErrorBodyBytes)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			handler := http.NewServeMux()
+			handler.HandleFunc("/v1/api/metrics", func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(tt.body))
+			})
+			srv := httptest.NewServer(handler)
+			defer srv.Close()
+
+			client, err := NewClient(srv.URL, "secret")
+			if err != nil {
+				t.Fatalf("error creating client: %v", err)
+			}
+			_, err = client.GetServerMetrics(context.Background())
+			var apiErr *APIError
+			if !errors.As(err, &apiErr) {
+				t.Fatalf("expected APIError, got: %v", err)
+			}
+			if apiErr.ResponseBody != tt.want {
+				t.Fatalf("unexpected body: got %q, want %q", apiErr.ResponseBody, tt.want)
+			}
+		})
+	}
+}
+
 func TestClient_ErrorBodyOverLimitStillReturnsAPIError(t *testing.T) {
 	handler := http.NewServeMux()
 	handler.HandleFunc("/v1/api/metrics", func(w http.ResponseWriter, r *http.Request) {
@@ -1412,9 +1447,15 @@ func TestClient_ErrorResponseReusesConnection(t *testing.T) {
 		t.Fatalf("error creating client: %v", err)
 	}
 
-	var connects atomic.Int32
+	var newConns, reusedConns atomic.Int32
 	ctx := httptrace.WithClientTrace(context.Background(), &httptrace.ClientTrace{
-		ConnectStart: func(_, _ string) { connects.Add(1) },
+		GotConn: func(info httptrace.GotConnInfo) {
+			if info.Reused {
+				reusedConns.Add(1)
+			} else {
+				newConns.Add(1)
+			}
+		},
 	})
 
 	for i := 0; i < 3; i++ {
@@ -1422,8 +1463,8 @@ func TestClient_ErrorResponseReusesConnection(t *testing.T) {
 			t.Fatal("expected APIError")
 		}
 	}
-	if connects.Load() != 1 {
-		t.Fatalf("drained error bodies should reuse the connection, got %d connections", connects.Load())
+	if newConns.Load() != 1 || reusedConns.Load() != 2 {
+		t.Fatalf("drained error bodies should reuse the connection: new=%d reused=%d", newConns.Load(), reusedConns.Load())
 	}
 }
 
@@ -1440,9 +1481,15 @@ func TestClient_OversizedResponseReusesConnection(t *testing.T) {
 		t.Fatalf("error creating client: %v", err)
 	}
 
-	var connects atomic.Int32
+	var newConns, reusedConns atomic.Int32
 	ctx := httptrace.WithClientTrace(context.Background(), &httptrace.ClientTrace{
-		ConnectStart: func(_, _ string) { connects.Add(1) },
+		GotConn: func(info httptrace.GotConnInfo) {
+			if info.Reused {
+				reusedConns.Add(1)
+			} else {
+				newConns.Add(1)
+			}
+		},
 	})
 
 	for i := 0; i < 3; i++ {
@@ -1450,8 +1497,8 @@ func TestClient_OversizedResponseReusesConnection(t *testing.T) {
 			t.Fatal("expected oversized response error")
 		}
 	}
-	if connects.Load() != 1 {
-		t.Fatalf("drained oversized bodies should reuse the connection, got %d connections", connects.Load())
+	if newConns.Load() != 1 || reusedConns.Load() != 2 {
+		t.Fatalf("drained oversized bodies should reuse the connection: new=%d reused=%d", newConns.Load(), reusedConns.Load())
 	}
 }
 

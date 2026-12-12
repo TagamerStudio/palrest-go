@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html);
 while on `v0.x`, breaking changes bump the minor version.
 
+## [Unreleased]
+
+### Changed
+- Connection reuse tests now assert `GotConn` reuse instead of counting dial
+  attempts.
+- Document that `ServerSettings` fields beyond the API reference are best-effort
+  and may fail decoding if a server changes their types.
+- The contract capture script now sets connection and request timeouts.
+- Formatting is checked once through `make fmt`; golangci-lint no longer runs
+  duplicate formatters.
+- Dependabot no longer watches Go modules while the library has no dependencies.
+
 ## [0.4.0] - 2026-12-12
 
 ### Breaking Changes
