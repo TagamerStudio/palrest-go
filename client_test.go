@@ -1638,18 +1638,6 @@ func TestNewClient_MissingHost(t *testing.T) {
 	}
 }
 
-func TestRedactUserinfo_NoScheme(t *testing.T) {
-	if got := redactUserinfo("plain"); got != "plain" {
-		t.Fatalf("unexpected result: %s", got)
-	}
-}
-
-func TestRedactUserinfo_NoSchemeWithComponents(t *testing.T) {
-	if got := redactUserinfo("//example.com?token=secret"); got != "[invalid base URL]" {
-		t.Fatalf("unexpected result: %s", got)
-	}
-}
-
 func TestNewClient_MalformedURLErrorsDoNotLeakSecrets(t *testing.T) {
 	inputs := []string{
 		"http://admin:SUPER_SECRET@127.0.0.1:abc",
@@ -1688,12 +1676,6 @@ func TestSanitizeURLError_NonURLError(t *testing.T) {
 	plain := errors.New("plain error")
 	if got := sanitizeURLError(plain); !errors.Is(got, plain) {
 		t.Fatalf("unexpected error: %v", got)
-	}
-}
-
-func TestRedactUserinfo_InvalidURL(t *testing.T) {
-	if got := redactUserinfo("http://[::1"); got != "[invalid base URL]" {
-		t.Fatalf("unexpected result: %s", got)
 	}
 }
 

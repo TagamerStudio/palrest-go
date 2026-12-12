@@ -257,22 +257,22 @@ func normalizeBaseURL(raw string) (string, error) {
 		return "", fmt.Errorf("unsupported scheme %q in base URL", u.Scheme)
 	}
 	if u.User != nil {
-		return "", fmt.Errorf("base URL must not contain userinfo: %q", redactUserinfo(raw))
+		return "", fmt.Errorf("base URL must not contain userinfo: %q", redactUserinfo(u))
 	}
 
 	if u.Path != "" && u.Path != "/" {
-		return "", fmt.Errorf("base URL must not contain a path: %q", redactUserinfo(raw))
+		return "", fmt.Errorf("base URL must not contain a path: %q", redactUserinfo(u))
 	}
 	if u.ForceQuery || u.RawQuery != "" {
-		return "", fmt.Errorf("base URL must not contain a query string: %q", redactUserinfo(raw))
+		return "", fmt.Errorf("base URL must not contain a query string: %q", redactUserinfo(u))
 	}
 	if u.Fragment != "" {
-		return "", fmt.Errorf("base URL must not contain a fragment: %q", redactUserinfo(raw))
+		return "", fmt.Errorf("base URL must not contain a fragment: %q", redactUserinfo(u))
 	}
 
 	host := u.Hostname()
 	if host == "" {
-		return "", fmt.Errorf("base URL missing host: %q", redactUserinfo(raw))
+		return "", fmt.Errorf("base URL missing host: %q", redactUserinfo(u))
 	}
 
 	port := u.Port()
@@ -301,17 +301,7 @@ func sanitizeURLError(err error) error {
 
 // redactUserinfo returns an authority-only URL representation with credentials
 // replaced by a marker so URL errors do not leak sensitive components.
-func redactUserinfo(raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return "[invalid base URL]"
-	}
-	if u.Scheme == "" {
-		if u.Host == "" && u.RawQuery == "" && u.Fragment == "" {
-			return u.Path
-		}
-		return "[invalid base URL]"
-	}
+func redactUserinfo(u *url.URL) string {
 	host := u.Host
 	if u.User != nil {
 		host = "xxxxx@" + host
