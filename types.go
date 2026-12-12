@@ -40,7 +40,9 @@ type PlayerList struct {
 // documents. Fields observed on game servers are kept even when the reference
 // does not list them yet. The available schema can vary by server version;
 // fields absent from a response remain zero-valued and unknown fields are
-// ignored. Numeric settings are floats and toggles are booleans.
+// ignored. Numeric settings are floats and toggles are booleans. Fields
+// observed on live servers are best-effort: a server update may change a field
+// type, which makes decoding fail for the whole response.
 type ServerSettings struct {
 	Difficulty                                      string   `json:"Difficulty"`
 	RandomizerType                                  string   `json:"RandomizerType"`
