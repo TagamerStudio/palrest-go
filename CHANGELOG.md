@@ -21,6 +21,8 @@ while on `v0.x`, breaking changes bump the minor version.
   instead of a decoded JSON value.
 - CI enforces a 90% project coverage floor, discovers fuzz targets dynamically,
   uploads failing corpora, and adds CodeQL and actionlint.
+- The release workflow relies on the `CI success` check instead of rerunning
+  lint, tests and vulnerability scans.
 - Updated the pinned `gofumpt` and `goimports` versions.
 - Document that `main` requires a pull request and `CI success`.
 
