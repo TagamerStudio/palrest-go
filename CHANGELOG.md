@@ -17,6 +17,7 @@ while on `v0.x`, breaking changes bump the minor version.
 - Formatting is checked once through `make fmt`; golangci-lint no longer runs
   duplicate formatters.
 - Dependabot no longer watches Go modules while the library has no dependencies.
+- Updated the CodeQL and upload-artifact GitHub Actions.
 
 ## [0.4.0] - 2026-12-12
 
