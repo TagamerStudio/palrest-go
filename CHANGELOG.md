@@ -13,6 +13,7 @@ while on `v0.x`, breaking changes bump the minor version.
   attempts.
 - Document that `ServerSettings` fields beyond the API reference are best-effort
   and may fail decoding if a server changes their types.
+- The contract capture script now sets connection and request timeouts.
 
 ## [0.4.0] - 2026-12-12
 
