@@ -23,6 +23,9 @@ while on `v0.x`, breaking changes bump the minor version.
 - Updated the pinned `gofumpt` and `goimports` versions.
 - Document that `main` requires a pull request and `CI success`.
 
+### Security
+- Redact the password when formatting copied `Client` values with numeric verbs.
+
 ### Removed
 - Codecov integration, including `codecov.yml`, the CI upload step and the
   README badge.

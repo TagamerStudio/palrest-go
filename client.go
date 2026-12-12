@@ -154,13 +154,9 @@ func (c Client) redacted() string {
 	return fmt.Sprintf("palrest.Client{baseURL:%q, timeout:%s, maxBodyBytes:%d, ownClient:%t}", c.baseURL, timeout, c.maxBodyBytes, c.ownClient)
 }
 
-// Format writes a redacted representation of the client without its password
-// or internal HTTP client.
-func (c *Client) Format(state fmt.State, verb rune) {
-	if c == nil {
-		_, _ = io.WriteString(state, "<nil>")
-		return
-	}
+// Format writes a redacted representation without the password or internal
+// HTTP client, including when formatting a Client value rather than a pointer.
+func (c Client) Format(state fmt.State, _ rune) {
 	_, _ = io.WriteString(state, c.redacted())
 }
 

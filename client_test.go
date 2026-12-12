@@ -1807,16 +1807,15 @@ func TestClient_FormatRedactsPassword(t *testing.T) {
 		t.Fatalf("error creating client: %v", err)
 	}
 
-	for _, formatted := range []string{
-		fmt.Sprintf("%v", client),
-		fmt.Sprintf("%+v", client),
-		fmt.Sprintf("%#v", client),
-	} {
-		if strings.Contains(formatted, password) {
-			t.Fatalf("password leaked in client format: %s", formatted)
-		}
-		if !strings.Contains(formatted, "palrest.Client") {
-			t.Fatalf("unexpected client format: %s", formatted)
+	for _, value := range []any{client, *client} {
+		for _, verb := range []string{"%v", "%+v", "%#v", "%d"} {
+			formatted := fmt.Sprintf(verb, value)
+			if strings.Contains(formatted, password) {
+				t.Errorf("format %s leaked the password for %T", verb, value)
+			}
+			if !strings.Contains(formatted, "palrest.Client") {
+				t.Errorf("format %s did not use the redacted representation for %T", verb, value)
+			}
 		}
 	}
 }
@@ -1885,27 +1884,6 @@ func TestNewClient_MalformedURLErrorsDoNotLeakSecrets(t *testing.T) {
 				t.Fatalf("error leaked a secret: %v", err)
 			}
 		})
-	}
-}
-
-func TestClient_FormatRedactsPasswordValueCopy(t *testing.T) {
-	client, err := NewClient("127.0.0.1:8212", "SUPER_SECRET")
-	if err != nil {
-		t.Fatalf("NewClient failed: %v", err)
-	}
-	value := *client
-	formatted := []string{
-		fmt.Sprintf("%v", client),
-		fmt.Sprintf("%+v", client),
-		fmt.Sprintf("%#v", client),
-		fmt.Sprintf("%v", value),
-		fmt.Sprintf("%+v", value),
-		fmt.Sprintf("%#v", value),
-	}
-	for _, got := range formatted {
-		if strings.Contains(got, "SUPER_SECRET") {
-			t.Fatalf("password leaked by formatting: %s", got)
-		}
 	}
 }
 
