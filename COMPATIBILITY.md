@@ -5,7 +5,7 @@ recorded as the schema source and may lag behind the game.
 
 | palrest-go | Palworld | REST API reference | Fixtures | Status |
 |------------|----------|--------------------|----------|--------|
-| v0.3.x     | v1.0.5   | 1.0.4              | testdata/contract/v1.0.5 | documented |
+| v0.4.x     | v1.0.5   | 1.0.4              | testdata/contract/v1.0.5 | documented |
 
 Compatibility target: Palworld v1.0.5.
 

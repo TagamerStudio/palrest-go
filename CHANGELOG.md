@@ -6,7 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html);
 while on `v0.x`, breaking changes bump the minor version.
 
-## [Unreleased]
+## [0.4.0] - 2026-12-12
+
+### Breaking Changes
+- `APIError.ResponseBody` is now a `string` instead of `any`.
+- `RESTClient`, `Client.String`, and `Client.GoString` were removed.
+- Unbracketed IPv6 base URLs are rejected; use brackets, for example
+  `[::1]:8212`.
+- POST success no longer validates response text, Content-Type, or body size.
 
 ### Added
 - `scripts/capture-contract.sh` for capturing GET fixtures from a live server.
@@ -27,7 +34,7 @@ while on `v0.x`, breaking changes bump the minor version.
 - The release workflow relies on the `CI success` check instead of rerunning
   lint, tests and vulnerability scans.
 - The internal transport keeps only the proxy, TLS and timeout settings that
-  affect this client; idle-connection tuning was removed.
+  affect this client; idle-connection count tuning was removed.
 - The fuzz workflow delegates target discovery to `make fuzz`, and `make fmt`
   no longer runs `gofmt` redundantly with `gofumpt`.
 - Updated the pinned `gofumpt` and `goimports` versions.
