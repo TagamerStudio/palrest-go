@@ -418,7 +418,9 @@ func (c *Client) GetPlayerList(ctx context.Context) (*PlayerList, error) {
 	return &result, nil
 }
 
-// GetServerSettings returns the current server settings.
+// GetServerSettings returns the current server settings. Fields observed on
+// live servers rather than documented by the API reference are best-effort and
+// may change type between server versions.
 func (c *Client) GetServerSettings(ctx context.Context) (*ServerSettings, error) {
 	var result ServerSettings
 	if err := c.getInto(ctx, "/settings", &result); err != nil {

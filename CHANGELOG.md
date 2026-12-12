@@ -11,6 +11,8 @@ while on `v0.x`, breaking changes bump the minor version.
 ### Changed
 - Connection reuse tests now assert `GotConn` reuse instead of counting dial
   attempts.
+- Document that `ServerSettings` fields beyond the API reference are best-effort
+  and may fail decoding if a server changes their types.
 
 ## [0.4.0] - 2026-12-12
 
