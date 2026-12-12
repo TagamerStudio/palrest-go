@@ -678,9 +678,6 @@ func TestClient_InternalTransportIgnoresProxy(t *testing.T) {
 	if transport.Proxy != nil {
 		t.Fatal("internal transport must not use environment proxies")
 	}
-	if transport.MaxIdleConnsPerHost != maxIdleConnsPerHost {
-		t.Fatalf("unexpected MaxIdleConnsPerHost: %d", transport.MaxIdleConnsPerHost)
-	}
 }
 
 func TestNewClient_InternalTransportIgnoresDefaultTransport(t *testing.T) {

@@ -23,6 +23,8 @@ while on `v0.x`, breaking changes bump the minor version.
   uploads failing corpora, and adds CodeQL and actionlint.
 - The release workflow relies on the `CI success` check instead of rerunning
   lint, tests and vulnerability scans.
+- The internal transport keeps only the proxy, TLS and timeout settings that
+  affect this client; idle-connection tuning was removed.
 - Updated the pinned `gofumpt` and `goimports` versions.
 - Document that `main` requires a pull request and `CI success`.
 

@@ -30,8 +30,6 @@ const (
 	maxErrorBodyBytes = 1 << 10
 	drainLimitBytes   = 64 << 10
 
-	maxIdleConnsPerHost = 16
-
 	userAgent = "palrest-go"
 )
 
@@ -197,12 +195,9 @@ func internalTransport() http.RoundTripper {
 			Timeout:   30 * time.Second,
 			KeepAlive: 30 * time.Second,
 		}).DialContext,
-		ForceAttemptHTTP2:     true,
-		MaxIdleConns:          100,
-		MaxIdleConnsPerHost:   maxIdleConnsPerHost,
-		IdleConnTimeout:       90 * time.Second,
-		TLSHandshakeTimeout:   10 * time.Second,
-		ExpectContinueTimeout: 1 * time.Second,
+		ForceAttemptHTTP2:   true,
+		IdleConnTimeout:     90 * time.Second,
+		TLSHandshakeTimeout: 10 * time.Second,
 	}
 }
 
