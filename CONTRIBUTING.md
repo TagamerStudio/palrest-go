@@ -50,8 +50,8 @@ clearly justified.
 - The weekly `Fuzz` workflow runs all fuzz targets and can be triggered from
   Actions → Fuzz → Run workflow. Targets are discovered with
   `go test -list '^Fuzz'`, so new fuzz tests are picked up automatically.
-- CodeQL runs on pull requests and pushes to `main`; the scheduled Go tip
-  workflow runs separately from the PR gate.
+- CodeQL runs on pull requests and pushes to `main`.
+- CI enforces a 90% project coverage floor.
 
 ## Capturing Fixtures
 

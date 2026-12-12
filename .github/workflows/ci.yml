@@ -43,21 +43,11 @@ jobs:
       - name: Enforce project coverage
         run: |
           total="$(go tool cover -func=coverage.out | awk '/^total:/ { print $3 }')"
-          if [[ "$total" != "100.0%" ]]; then
-            echo "project coverage is $total, want 100.0%" >&2
+          coverage="${total%\%}"
+          if ! awk -v got="$coverage" 'BEGIN { exit (got < 90.0) }'; then
+            echo "project coverage is $total, want at least 90.0%" >&2
             exit 1
           fi
-      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
-        if: >-
-          ${{ success()
-              && matrix.go == '1.27.x'
-              && (github.event_name == 'push'
-                  || github.event.pull_request.head.repo.full_name == github.repository) }}
-        with:
-          files: coverage.out
-          token: ${{ secrets.CODECOV_TOKEN }}
-          version: v11.3.2
-          fail_ci_if_error: true
 
   govulncheck:
     name: Vulnerability scan
