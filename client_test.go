@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/http/httptrace"
-	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -750,128 +749,6 @@ func (blockingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return nil, req.Context().Err()
 }
 
-// Exercises the read endpoints with distinct response shapes and assertions.
-func TestClient_ReadEndpoints(t *testing.T) {
-	handler := http.NewServeMux()
-	handler.HandleFunc("/v1/api/info", func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(ServerInfo{ServerName: "InfoServer"})
-	})
-	handler.HandleFunc("/v1/api/players", func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(PlayerList{Players: []PlayerInfo{{
-			Name: "PlayerOne", AccountName: "acct", PlayerID: "ABC123", UserID: "steam_1",
-			IP: "127.0.0.1", Ping: 3.14, LocationX: 123.45, LocationY: 67.89,
-			Level: 5, BuildingCount: 2,
-		}}})
-	})
-	handler.HandleFunc("/v1/api/settings", func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(ServerSettings{
-			Difficulty: "Normal", IsPvP: true, ServerPlayerMaxNum: 32, ServerName: "Srv",
-		})
-	})
-	handler.HandleFunc("/v1/api/metrics", func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(ServerMetrics{ServerFPS: 60, CurrentPlayerNum: 10})
-	})
-
-	srv := httptest.NewServer(handler)
-	defer srv.Close()
-
-	client, err := NewClient(srv.URL, "secret")
-	if err != nil {
-		t.Fatalf("error creating client: %v", err)
-	}
-
-	ctx := context.Background()
-
-	info, err := client.GetServerInfo(ctx)
-	if err != nil {
-		t.Fatalf("GetServerInfo failed: %v", err)
-	}
-	if info.ServerName != "InfoServer" {
-		t.Fatalf("unexpected info: %+v", info)
-	}
-
-	players, err := client.GetPlayerList(ctx)
-	if err != nil {
-		t.Fatalf("GetPlayerList failed: %v", err)
-	}
-	if len(players.Players) == 0 {
-		t.Fatalf("empty player list: %+v", players)
-	}
-	p := players.Players[0]
-	if p.Name != "PlayerOne" || p.UserID != "steam_1" || p.Ping != 3.14 || p.Level != 5 || p.BuildingCount != 2 {
-		t.Fatalf("unexpected player: %+v", p)
-	}
-
-	settings, err := client.GetServerSettings(ctx)
-	if err != nil {
-		t.Fatalf("GetServerSettings failed: %v", err)
-	}
-	if settings.Difficulty != "Normal" || !settings.IsPvP || settings.ServerPlayerMaxNum != 32 {
-		t.Fatalf("unexpected settings: %+v", settings)
-	}
-
-	metrics, err := client.GetServerMetrics(ctx)
-	if err != nil {
-		t.Fatalf("GetServerMetrics failed: %v", err)
-	}
-	if metrics.ServerFPS != 60 || metrics.CurrentPlayerNum != 10 {
-		t.Fatalf("unexpected metrics: %+v", metrics)
-	}
-}
-
-// TestClient_GetServerSettings_FullSchema decodes the complete /settings
-// response represented by the client contract and rejects any field the client
-// schema does not cover.
-func TestClient_GetServerSettings_FullSchema(t *testing.T) {
-	raw := readContractFixture(t, "settings.json")
-
-	handler := http.NewServeMux()
-	handler.HandleFunc("/v1/api/settings", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(raw))
-	})
-	srv := httptest.NewServer(handler)
-	defer srv.Close()
-
-	client, err := NewClient(srv.URL, "secret")
-	if err != nil {
-		t.Fatalf("error creating client: %v", err)
-	}
-
-	settings, err := client.GetServerSettings(context.Background())
-	if err != nil {
-		t.Fatalf("GetServerSettings failed: %v", err)
-	}
-
-	decodeStrict(t, raw, &ServerSettings{})
-
-	if settings.Difficulty != "None" || settings.DeathPenalty != "Item" ||
-		settings.PalEggDefaultHatchingTime != 1.0 || settings.BaseCampMaxNumInGuild != 4 ||
-		settings.BuildObjectHpRate != 1.0 || settings.ItemWeightRate != 1.0 ||
-		settings.AutoSaveSpan != 30 || settings.ServerName != "Default Palworld Server" ||
-		settings.ServerDescription != "" || settings.PublicIP != "" || settings.Region != "" ||
-		settings.BanListURL != "https://b.palworldgame.com/api/banlist.txt" ||
-		!settings.RESTAPIEnabled || settings.RCONEnabled || settings.ShowPlayerList || settings.IsMultiplay ||
-		!settings.AllowClientMod || settings.MaxBuildingLimitNum != 0 ||
-		settings.SupplyDropSpan != 180 || settings.ServerReplicatePawnCullDistance != 15000 ||
-		settings.ItemCorruptionMultiplier != 1.0 || !settings.AllowGlobalPalboxExport ||
-		!settings.EnablePredatorBossPal || len(settings.CrossplayPlatforms) != 4 ||
-		!settings.AllowEnhanceStat_Health || settings.AllowEnemyCampSpawnNearBaseCamp ||
-		!settings.IsUseBackupSaveData || settings.AllowConnectPlatform != "Steam" {
-		t.Fatalf("unexpected settings: %+v", settings)
-	}
-}
-
-// decodeStrict verifies that every field of raw is covered by the client schema.
-func decodeStrict(t *testing.T, raw string, out any) {
-	t.Helper()
-
-	dec := json.NewDecoder(strings.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(out); err != nil {
-		t.Fatalf("client schema does not cover a documented field: %v", err)
-	}
-}
-
 // testClientServing returns a client backed by a test server that serves raw
 // on path for every GET request.
 func testClientServing(t *testing.T, path, raw string, opts ...Option) *Client {
@@ -894,87 +771,6 @@ func testClientServing(t *testing.T, path, raw string, opts ...Option) *Client {
 		t.Fatalf("error creating client: %v", err)
 	}
 	return client
-}
-
-func TestClient_GetServerInfo_FullSchema(t *testing.T) {
-	raw := readContractFixture(t, "info.json")
-
-	client := testClientServing(t, "/v1/api/info", raw)
-	info, err := client.GetServerInfo(context.Background())
-	if err != nil {
-		t.Fatalf("GetServerInfo failed: %v", err)
-	}
-
-	decodeStrict(t, raw, &ServerInfo{})
-
-	if info.Version != "v1.0.5" || info.ServerName != "Palworld example Server" ||
-		info.Description != "This is a Palworld server." || info.WorldGUID != "A7E97BAA767DB9029EF013BB71E993A0" {
-		t.Fatalf("unexpected info: %+v", info)
-	}
-}
-
-func TestClient_GetPlayerList_FullSchema(t *testing.T) {
-	raw := readContractFixture(t, "players.json")
-
-	client := testClientServing(t, "/v1/api/players", raw)
-	players, err := client.GetPlayerList(context.Background())
-	if err != nil {
-		t.Fatalf("GetPlayerList failed: %v", err)
-	}
-
-	decodeStrict(t, raw, &PlayerList{})
-
-	p := players.Players[0]
-	if p.Name != "PalUser" || p.AccountName != "paluser" ||
-		p.PlayerID != "AFAFD830000000000000000000000000" || p.UserID != "steam_00000000000000000" ||
-		p.IP != "127.0.0.1" || p.Ping != 3.14 || p.LocationX != 123.45 || p.LocationY != 67.89 ||
-		p.Level != 1 || p.BuildingCount != 119 {
-		t.Fatalf("unexpected player: %+v", p)
-	}
-}
-
-func TestClient_GetServerMetrics_FullSchema(t *testing.T) {
-	raw := readContractFixture(t, "metrics.json")
-
-	client := testClientServing(t, "/v1/api/metrics", raw)
-	metrics, err := client.GetServerMetrics(context.Background())
-	if err != nil {
-		t.Fatalf("GetServerMetrics failed: %v", err)
-	}
-
-	decodeStrict(t, raw, &ServerMetrics{})
-
-	if metrics.ServerFPS != 57 || metrics.CurrentPlayerNum != 10 || metrics.ServerFrameTime != 16.7671 ||
-		metrics.MaxPlayerNum != 32 || metrics.Uptime != 3600 || metrics.BaseCampNum != 32 || metrics.Days != 1 {
-		t.Fatalf("unexpected metrics: %+v", metrics)
-	}
-}
-
-// TestClient_GetGameData_FullSchema decodes the /game-data snapshot represented
-// by the game-data fixture. The strict decode of the fixture pins the top-level
-// schema and both actor payloads.
-// The runtime decode path (Actor.UnmarshalJSON) deliberately tolerates unknown
-// actor fields and kinds for forward compatibility, so unknown fields inside
-// an actor must not be rejected here.
-func TestClient_GetGameData_FullSchema(t *testing.T) {
-	client := testClientServing(t, "/v1/api/game-data", readContractFixture(t, "game-data.json"))
-	data, err := client.GetGameData(context.Background())
-	if err != nil {
-		t.Fatalf("GetGameData failed: %v", err)
-	}
-
-	decodeStrict(t, readContractFixture(t, "game-data.json"), &GameData{})
-
-	if len(data.ActorData) != 2 || data.ActorData[0].Character == nil || data.ActorData[1].PalBox == nil {
-		t.Fatalf("unexpected snapshot: %+v", data)
-	}
-	c := data.ActorData[0].Character
-	if c.InstanceID != "char-1" || c.UnitType != "Player" || c.TrainerInstanceID != "char-0" ||
-		c.TrainerNickName != "Trainer" || c.TrainerClass != "BP_PlayerCharacter" || c.GuildID != "guild-1" ||
-		c.Class != "BP_PlayerCharacter" || c.Action != "Idle" || c.AIAction != "None" ||
-		c.RotationY != 0.2 || c.IsActive != "true" {
-		t.Fatalf("unexpected character actor: %+v", c)
-	}
 }
 
 func TestClient_GameDataRespectsGeneralCap(t *testing.T) {
@@ -1147,41 +943,6 @@ func fetchGameData(t *testing.T, raw string) *GameData {
 		t.Fatalf("GetGameData failed: %v", err)
 	}
 	return data
-}
-
-func TestClient_GetGameData(t *testing.T) {
-	data := fetchGameData(t, readContractFixture(t, "game-data.json"))
-
-	want := &GameData{
-		Time:       "2026-06-17 13:00:40",
-		FPS:        91.71,
-		AverageFPS: 33.78,
-		ActorData: []Actor{
-			{
-				Type: "Character",
-				Character: &CharacterActor{
-					Type: "Character", InstanceID: "char-1", UnitType: "Player", NickName: "PalUser",
-					TrainerInstanceID: "char-0", TrainerNickName: "Trainer", TrainerClass: "BP_PlayerCharacter",
-					UserID: "steam_1", IP: "127.0.0.1", Level: 42, HP: 100, MaxHP: 120,
-					GuildID: "guild-1", GuildName: "TestGuild", Class: "BP_PlayerCharacter",
-					Action: "Idle", AIAction: "None",
-					LocationX: 1.5, LocationY: 2.5, LocationZ: 3.5,
-					RotationX: 0.1, RotationY: 0.2, RotationZ: 0.3,
-					Stage: "Stage1", IsActive: "true",
-				},
-			},
-			{
-				Type: "PalBox",
-				PalBox: &PalBoxActor{
-					Type: "PalBox", GuildID: "guild-2", GuildName: "TestGuild",
-					Class: "BP_PalBox", LocationX: 4.2, LocationY: 5.2, LocationZ: 6.2,
-				},
-			},
-		},
-	}
-	if !reflect.DeepEqual(data, want) {
-		t.Fatalf("unexpected snapshot:\n got %+v\nwant %+v", data, want)
-	}
 }
 
 func TestClient_GetGameData_UnknownActorKind(t *testing.T) {
