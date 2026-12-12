@@ -37,6 +37,8 @@ while on `v0.x`, breaking changes bump the minor version.
   affect this client; idle-connection count tuning was removed.
 - The fuzz workflow delegates target discovery to `make fuzz`, and `make fmt`
   no longer runs `gofmt` redundantly with `gofumpt`.
+- CI resolves the latest Go patch releases so vulnerability scans run against
+  fixed standard-library versions.
 - Updated the pinned `gofumpt` and `goimports` versions.
 - Document that `main` requires a pull request and `CI success`.
 
