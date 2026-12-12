@@ -77,28 +77,8 @@ func WithHTTPClient(httpClient *http.Client) Option {
 }
 
 // ---------------------------------------------------------------------------
-// RESTClient interface & implementation
+// Client
 // ---------------------------------------------------------------------------
-
-// RESTClient defines the contract for interacting with the PalServer REST API.
-type RESTClient interface {
-	Close() error
-	GetServerInfo(ctx context.Context) (*ServerInfo, error)
-	GetPlayerList(ctx context.Context) (*PlayerList, error)
-	GetServerSettings(ctx context.Context) (*ServerSettings, error)
-	GetServerMetrics(ctx context.Context) (*ServerMetrics, error)
-	GetGameData(ctx context.Context) (*GameData, error)
-	MakeAnnouncement(ctx context.Context, message string) error
-	KickPlayer(ctx context.Context, userID, message string) error
-	BanPlayer(ctx context.Context, userID, message string) error
-	UnbanPlayer(ctx context.Context, userID string) error
-	SaveServerState(ctx context.Context) error
-	ShutdownServer(ctx context.Context, waitTime int, message string) error
-	StopServer(ctx context.Context) error
-}
-
-// Compile-time assertion that Client implements RESTClient.
-var _ RESTClient = (*Client)(nil)
 
 // Client is the typed HTTP client for the PalServer REST API. Basic auth is
 // always the fixed "admin" user; the constructor takes the REST API password.
@@ -417,7 +397,7 @@ func (c *Client) post(ctx context.Context, path string, body any) error {
 }
 
 // ---------------------------------------------------------------------------
-// RESTClient – GET endpoints
+// GET endpoints
 // ---------------------------------------------------------------------------
 
 // GetServerInfo returns general server information (version, name, GUID).
@@ -469,7 +449,7 @@ func (c *Client) GetGameData(ctx context.Context) (*GameData, error) {
 }
 
 // ---------------------------------------------------------------------------
-// RESTClient – POST endpoints
+// POST endpoints
 // ---------------------------------------------------------------------------
 
 // MakeAnnouncement sends an announcement message to all players. The message

@@ -42,6 +42,8 @@ while on `v0.x`, breaking changes bump the minor version.
   permissions. The script now also warns that player data may contain PII.
 
 ### Removed
+- `RESTClient`; callers can use `*Client` directly or declare the minimal
+  interface they need.
 - `Client.String` and `Client.GoString`; `Client` formatting is handled by
   `Format`, which also redacts numeric verbs and value copies.
 - Codecov integration, including `codecov.yml`, the CI upload step and the
