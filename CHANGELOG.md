@@ -13,8 +13,8 @@ while on `v0.x`, breaking changes bump the minor version.
 - Reject final 1xx responses as protocol errors instead of reading their bodies.
 
 ### Changed
-- Connection reuse tests now assert `GotConn` reuse instead of counting dial
-  attempts.
+- Tests cover request timeouts, context cancellation, status boundaries and
+  response-size boundaries without adding new test infrastructure.
 - Document that `ServerSettings` fields beyond the API reference are best-effort
   and may fail decoding if a server changes their types.
 - The contract capture script now sets connection and request timeouts.
