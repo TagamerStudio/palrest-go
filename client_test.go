@@ -1859,6 +1859,23 @@ func TestClient_ZeroValueReturnsError(t *testing.T) {
 	}
 }
 
+func TestClient_CloseWithNilHTTPClient(t *testing.T) {
+	client, err := NewClient("http://example.com", "secret")
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+	WithHTTPClient(nil)(client)
+	if err := client.Close(); err != nil {
+		t.Fatalf("Close returned an error: %v", err)
+	}
+}
+
+func TestValidatePort_Empty(t *testing.T) {
+	if _, err := validatePort(""); err == nil {
+		t.Fatal("expected error for an empty port")
+	}
+}
+
 func TestSanitizeURLError_NonURLError(t *testing.T) {
 	plain := errors.New("plain error")
 	if got := sanitizeURLError(plain); !errors.Is(got, plain) {

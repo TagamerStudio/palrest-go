@@ -188,7 +188,7 @@ func internalTransport() http.RoundTripper {
 // to call multiple times, and the Client can still issue new requests. Callers
 // normally close the client when they are done with it.
 func (c *Client) Close() error {
-	if c == nil || !c.ownClient {
+	if c == nil || !c.ownClient || c.client == nil {
 		return nil
 	}
 	c.client.CloseIdleConnections()
@@ -279,7 +279,7 @@ func redactUserinfo(u *url.URL) string {
 // returns it in canonical form without leading zeros. Only plain digit strings
 // are accepted (RFC 3986 ports contain no sign).
 func validatePort(port string) (string, error) {
-	if port[0] < '0' || port[0] > '9' {
+	if port == "" || port[0] < '0' || port[0] > '9' {
 		return "", errors.New("invalid port")
 	}
 	n, err := strconv.Atoi(port)

@@ -11,6 +11,8 @@ while on `v0.x`, breaking changes bump the minor version.
 ### Fixed
 - Restore 16 idle connections per host so concurrent requests reuse connections.
 - Reject final 1xx responses as protocol errors instead of reading their bodies.
+- Make `Close` safe when the internal HTTP client is nil and reject empty ports
+  without panicking.
 
 ### Changed
 - Tests cover request timeouts, context cancellation, status boundaries and
