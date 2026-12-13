@@ -33,7 +33,9 @@ const (
 	userAgent = "palrest-go"
 )
 
-// Option is a configuration function applied to the Client.
+// Option is a configuration function applied to the Client by NewClient.
+// Options must not be retained or applied to a Client after construction.
+// A constructed Client is safe for concurrent use by multiple goroutines.
 type Option func(*Client)
 
 // WithTimeout sets the HTTP timeout used by the internally created http.Client.
@@ -82,7 +84,8 @@ func WithHTTPClient(httpClient *http.Client) Option {
 
 // Client is the typed HTTP client for the PalServer REST API. Basic auth is
 // always the fixed "admin" user; the constructor takes the REST API password.
-// The zero value is not usable; create clients with NewClient.
+// The zero value is not usable; create clients with NewClient. A Client is safe
+// for concurrent use by multiple goroutines after NewClient returns.
 type Client struct {
 	baseURL      string
 	password     string
@@ -96,7 +99,8 @@ type Client struct {
 // returned by the REST API. ResponseBody is the trimmed raw response body,
 // capped at 1 KiB, and is empty when the body is empty. Error bodies are
 // undocumented, so ResponseBody is intended for diagnostics rather than stable
-// application logic.
+// application logic. It is raw server text and may contain player data or
+// credentials echoed by an intermediary; prefer logging Error() instead.
 type APIError struct {
 	StatusCode   int
 	Method       string
@@ -442,7 +446,9 @@ func (c *Client) GetServerMetrics(ctx context.Context) (*ServerMetrics, error) {
 // GetGameData returns the world actor snapshot. Requires the server to run
 // with -enable-gamedata-api. The response lists every actor in the world and
 // can exceed the default 10 MiB cap on large servers; raise it with
-// WithMaxResponseBytes when needed.
+// WithMaxResponseBytes when needed. Actor fields are decoded strictly: an
+// unexpected field type in a modeled actor fails the whole snapshot; actor
+// kinds unknown to this library keep only their Type.
 func (c *Client) GetGameData(ctx context.Context) (*GameData, error) {
 	var result GameData
 	if err := c.getInto(ctx, "/game-data", &result); err != nil {

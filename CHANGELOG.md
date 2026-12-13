@@ -24,6 +24,8 @@ while on `v0.x`, breaking changes bump the minor version.
   it; golangci-lint no longer runs duplicate formatters.
 - Dependabot groups CodeQL action updates so init, autobuild and analyze stay on
   the same version.
+- Documented client concurrency, strict actor decoding and PII handling.
+- The security contact template no longer requires a public personal contact.
 - Dependabot no longer watches Go modules while the library has no dependencies.
 - Updated the CodeQL and upload-artifact GitHub Actions.
 

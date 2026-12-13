@@ -11,7 +11,7 @@ body:
   - type: input
     id: contact
     attributes:
-      label: Preferred private contact
-      description: How can a maintainer reach you privately?
+      label: GitHub username (optional)
+      description: Optional. Do not share email, phone or other personal contact publicly.
     validations:
-      required: true
+      required: false
