@@ -18,8 +18,10 @@ while on `v0.x`, breaking changes bump the minor version.
 - Document that `ServerSettings` fields beyond the API reference are best-effort
   and may fail decoding if a server changes their types.
 - The contract capture script now sets connection and request timeouts.
-- Formatting is checked once through `make fmt`; golangci-lint no longer runs
-  duplicate formatters.
+- Formatting is checked through `make fmt-check`, and `make check` now includes
+  it; golangci-lint no longer runs duplicate formatters.
+- Dependabot groups CodeQL action updates so init, autobuild and analyze stay on
+  the same version.
 - Dependabot no longer watches Go modules while the library has no dependencies.
 - Updated the CodeQL and upload-artifact GitHub Actions.
 
