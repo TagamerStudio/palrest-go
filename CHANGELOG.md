@@ -8,6 +8,8 @@ while on `v0.x`, breaking changes bump the minor version.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-12
+
 ### Fixed
 - Restore 16 idle connections per host so concurrent requests reuse connections.
 - Reject final 1xx responses as protocol errors instead of reading their bodies.
