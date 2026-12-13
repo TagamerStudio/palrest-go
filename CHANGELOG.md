@@ -8,14 +8,25 @@ while on `v0.x`, breaking changes bump the minor version.
 
 ## [Unreleased]
 
+### Fixed
+- Restore 16 idle connections per host so concurrent requests reuse connections.
+- Reject final 1xx responses as protocol errors instead of reading their bodies.
+- Make `Close` safe when the internal HTTP client is nil and reject empty ports
+  without panicking.
+
 ### Changed
-- Connection reuse tests now assert `GotConn` reuse instead of counting dial
-  attempts.
+- Tests cover request timeouts, context cancellation, status boundaries and
+  response-size boundaries without adding new test infrastructure.
 - Document that `ServerSettings` fields beyond the API reference are best-effort
   and may fail decoding if a server changes their types.
-- The contract capture script now sets connection and request timeouts.
-- Formatting is checked once through `make fmt`; golangci-lint no longer runs
-  duplicate formatters.
+- The contract capture script now sets connection and request timeouts, preserves
+  password whitespace and treats its URL as a value rather than an option.
+- Formatting is checked through `make fmt-check`, and `make check` now includes
+  it; golangci-lint no longer runs duplicate formatters.
+- Dependabot groups CodeQL action updates so init, autobuild and analyze stay on
+  the same version.
+- Documented client concurrency, strict actor decoding and PII handling.
+- The security contact template no longer requires a public personal contact.
 - Dependabot no longer watches Go modules while the library has no dependencies.
 - Updated the CodeQL and upload-artifact GitHub Actions.
 

@@ -59,7 +59,7 @@ The following are out of scope:
 - Keep the REST API on a trusted network or behind a TLS reverse proxy.
 - The password is used exactly as provided; avoid accidental leading or trailing
   whitespace.
-- Treat `APIError.ResponseBody` as diagnostic data and avoid logging it if it
-  may contain sensitive information.
+- `APIError.ResponseBody` is raw diagnostic text and may contain player data or
+  credentials echoed by an intermediary. Log `err` instead of the body.
 - When injecting an HTTP client with `WithHTTPClient`, configure its timeout,
   redirect, proxy and TLS policies safely.

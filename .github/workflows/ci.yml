@@ -39,9 +39,7 @@ jobs:
       - run: go mod verify
       - name: Check formatting
         if: matrix.go == '1.27.x'
-        run: |
-          make fmt
-          git diff --exit-code
+        run: make fmt-check
       - run: go vet ./...
       - run: go test -count=1 -race -coverprofile=coverage.out ./...
       - name: Coverage summary

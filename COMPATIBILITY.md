@@ -17,8 +17,9 @@ Compatibility target: Palworld v1.0.5.
   compatibility target and status in this file instead.
 - `documented` means based on the reference and patch notes; `tested` means
   verified against a live server.
-- Fields observed on game servers but missing from the reference are part of
-  the compatibility surface and stay in the Go types and fixtures.
+- Fields observed on game servers but missing from the reference are tracked in
+  the Go types and fixtures, but they are best-effort: a type change can fail
+  decoding for the whole response.
 - The REST API reference version documents schema provenance, not a
   compatibility promise.
 

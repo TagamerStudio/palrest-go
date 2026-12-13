@@ -33,7 +33,9 @@ const (
 	userAgent = "palrest-go"
 )
 
-// Option is a configuration function applied to the Client.
+// Option is a configuration function applied to the Client by NewClient.
+// Options must not be retained or applied to a Client after construction.
+// A constructed Client is safe for concurrent use by multiple goroutines.
 type Option func(*Client)
 
 // WithTimeout sets the HTTP timeout used by the internally created http.Client.
@@ -48,7 +50,8 @@ func WithTimeout(timeout time.Duration) Option {
 }
 
 // WithMaxResponseBytes sets the maximum accepted GET response body size in
-// bytes. Larger GET responses fail with an error. Values <= 0 are ignored.
+// bytes. Larger GET responses fail with an error. Values <= 0 are ignored, and
+// math.MaxInt is clamped to math.MaxInt-1 to keep the read limit overflow-safe.
 // API error bodies retain their 1 KiB cap. The default GET limit is 10 MiB.
 func WithMaxResponseBytes(maxBytes int) Option {
 	return func(c *Client) {
@@ -82,7 +85,8 @@ func WithHTTPClient(httpClient *http.Client) Option {
 
 // Client is the typed HTTP client for the PalServer REST API. Basic auth is
 // always the fixed "admin" user; the constructor takes the REST API password.
-// The zero value is not usable; create clients with NewClient.
+// The zero value is not usable; create clients with NewClient. A Client is safe
+// for concurrent use by multiple goroutines after NewClient returns.
 type Client struct {
 	baseURL      string
 	password     string
@@ -96,7 +100,8 @@ type Client struct {
 // returned by the REST API. ResponseBody is the trimmed raw response body,
 // capped at 1 KiB, and is empty when the body is empty. Error bodies are
 // undocumented, so ResponseBody is intended for diagnostics rather than stable
-// application logic.
+// application logic. It is raw server text and may contain player data or
+// credentials echoed by an intermediary; prefer logging Error() instead.
 type APIError struct {
 	StatusCode   int
 	Method       string
@@ -176,6 +181,7 @@ func internalTransport() http.RoundTripper {
 			KeepAlive: 30 * time.Second,
 		}).DialContext,
 		ForceAttemptHTTP2:   true,
+		MaxIdleConnsPerHost: 16,
 		IdleConnTimeout:     90 * time.Second,
 		TLSHandshakeTimeout: 10 * time.Second,
 	}
@@ -187,7 +193,7 @@ func internalTransport() http.RoundTripper {
 // to call multiple times, and the Client can still issue new requests. Callers
 // normally close the client when they are done with it.
 func (c *Client) Close() error {
-	if c == nil || !c.ownClient {
+	if c == nil || !c.ownClient || c.client == nil {
 		return nil
 	}
 	c.client.CloseIdleConnections()
@@ -278,7 +284,7 @@ func redactUserinfo(u *url.URL) string {
 // returns it in canonical form without leading zeros. Only plain digit strings
 // are accepted (RFC 3986 ports contain no sign).
 func validatePort(port string) (string, error) {
-	if port[0] < '0' || port[0] > '9' {
+	if port == "" || port[0] < '0' || port[0] > '9' {
 		return "", errors.New("invalid port")
 	}
 	n, err := strconv.Atoi(port)
@@ -347,11 +353,11 @@ func (c *Client) readResponse(resp *http.Response, method, path string) ([]byte,
 			ResponseBody: strings.TrimSpace(string(bodyBytes)),
 		}
 	}
+	if resp.StatusCode < http.StatusOK {
+		return nil, "", fmt.Errorf("%s %s: unexpected HTTP status %d", method, path, resp.StatusCode)
+	}
 
 	if method == http.MethodPost {
-		if resp.StatusCode < http.StatusOK {
-			return nil, "", fmt.Errorf("POST %s: unexpected HTTP status %d", path, resp.StatusCode)
-		}
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, drainLimitBytes))
 		return nil, "", nil
 	}
@@ -441,7 +447,9 @@ func (c *Client) GetServerMetrics(ctx context.Context) (*ServerMetrics, error) {
 // GetGameData returns the world actor snapshot. Requires the server to run
 // with -enable-gamedata-api. The response lists every actor in the world and
 // can exceed the default 10 MiB cap on large servers; raise it with
-// WithMaxResponseBytes when needed.
+// WithMaxResponseBytes when needed. Actor fields are decoded strictly: an
+// unexpected field type in a modeled actor fails the whole snapshot; actor
+// kinds unknown to this library keep only their Type.
 func (c *Client) GetGameData(ctx context.Context) (*GameData, error) {
 	var result GameData
 	if err := c.getInto(ctx, "/game-data", &result); err != nil {

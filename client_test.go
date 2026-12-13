@@ -299,7 +299,7 @@ func TestClient_GetServerInfo_UsesBasicAuth(t *testing.T) {
 			return
 		}
 		if user != "admin" || pass != "secret" {
-			t.Errorf("unexpected credentials: %s/%s", user, pass)
+			t.Errorf("unexpected credentials for user %q", user)
 		}
 
 		w.Header().Set("Content-Type", "application/json")
@@ -489,7 +489,7 @@ func TestClient_FormatInjectedClientShowsTimeoutNAT(t *testing.T) {
 
 func TestClient_Post_DiscardsLargeSuccessBody(t *testing.T) {
 	body := strings.NewReader(strings.Repeat("x", 2*drainLimitBytes))
-	client, err := NewClient("127.0.0.1:17999", "secret", WithHTTPClient(&http.Client{
+	client, err := NewClient("127.0.0.1:17999", "secret", WithMaxResponseBytes(1), WithHTTPClient(&http.Client{
 		Transport: faultInjectionTransport{statusCode: http.StatusOK, body: io.NopCloser(body)},
 	}))
 	if err != nil {
@@ -522,6 +522,102 @@ func TestClient_Post_ReadErrorDoesNotOverrideStatus(t *testing.T) {
 			}
 			if err := client.SaveServerState(context.Background()); (err != nil) != tt.wantErr {
 				t.Fatalf("SaveServerState returned %v for status %d, want error: %t", err, tt.status, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestClient_GetRejectsInformationalStatus(t *testing.T) {
+	client, err := NewClient("127.0.0.1:17999", "secret", WithHTTPClient(&http.Client{
+		Transport: faultInjectionTransport{statusCode: http.StatusSwitchingProtocols, body: io.NopCloser(strings.NewReader(""))},
+	}))
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	_, err = client.GetServerInfo(context.Background())
+	if err == nil {
+		t.Fatal("expected an error for a final 1xx status")
+	}
+	if !strings.Contains(err.Error(), "unexpected HTTP status 101") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestClient_WithTimeoutRejectsBlockedRequest(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+
+	client, err := NewClient(server.URL, "secret", WithTimeout(20*time.Millisecond))
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+	_, err = client.GetServerInfo(context.Background())
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected deadline exceeded, got: %v", err)
+	}
+}
+
+func TestClient_ContextDeadline(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+
+	client, err := NewClient(server.URL, "secret")
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	_, err = client.GetServerInfo(ctx)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected deadline exceeded, got: %v", err)
+	}
+}
+
+func TestClient_ContextAlreadyCanceled(t *testing.T) {
+	client, err := NewClient("http://example.com", "secret")
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := client.GetServerInfo(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected canceled, got: %v", err)
+	}
+	if err := client.SaveServerState(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected canceled, got: %v", err)
+	}
+}
+
+func TestClient_StatusBoundaries(t *testing.T) {
+	tests := []struct {
+		status  int
+		wantErr bool
+	}{
+		{http.StatusOK, false},
+		{299, false},
+		{http.StatusMultipleChoices, true},
+		{399, true},
+	}
+	for _, tt := range tests {
+		t.Run(http.StatusText(tt.status), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tt.status)
+				_, _ = io.WriteString(w, `{"version":"v1.0.5"}`)
+			}))
+			defer server.Close()
+
+			client, err := NewClient(server.URL, "secret")
+			if err != nil {
+				t.Fatalf("NewClient failed: %v", err)
+			}
+			_, err = client.GetServerInfo(context.Background())
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("status %d returned %v, want error: %t", tt.status, err, tt.wantErr)
 			}
 		})
 	}
@@ -637,19 +733,21 @@ func TestClient_WithHTTPClient_UsesInjectedRedirectPolicy(t *testing.T) {
 	defer srv.Close()
 
 	client, err := NewClient(srv.URL, "secret", WithHTTPClient(&http.Client{
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
+		Transport: &http.Transport{},
 	}))
 	if err != nil {
 		t.Fatalf("error creating client: %v", err)
 	}
 
-	if _, err := client.GetServerInfo(context.Background()); err == nil {
-		t.Fatal("expected error for redirect response")
+	info, err := client.GetServerInfo(context.Background())
+	if err != nil {
+		t.Fatalf("injected client should follow redirects by default: %v", err)
 	}
-	if redirectTargetHit.Load() != 0 {
-		t.Fatal("injected client followed a redirect despite its policy")
+	if info.ServerName != "ShouldNotReach" {
+		t.Fatalf("unexpected response: %+v", info)
+	}
+	if redirectTargetHit.Load() != 1 {
+		t.Fatalf("injected client did not follow the redirect: hits=%d", redirectTargetHit.Load())
 	}
 }
 
@@ -677,6 +775,9 @@ func TestClient_InternalTransportIgnoresProxy(t *testing.T) {
 	}
 	if transport.Proxy != nil {
 		t.Fatal("internal transport must not use environment proxies")
+	}
+	if transport.MaxIdleConnsPerHost != 16 {
+		t.Fatalf("unexpected MaxIdleConnsPerHost: %d", transport.MaxIdleConnsPerHost)
 	}
 }
 
@@ -1183,7 +1284,8 @@ func assertShutdownPayload(t *testing.T, body string) {
 }
 
 func TestClient_WriteEndpoints_ValidateRequiredFields(t *testing.T) {
-	client, err := NewClient("127.0.0.1:17999", "secret")
+	transport := &recordingTransport{}
+	client, err := NewClient("http://example.com", "secret", WithHTTPClient(&http.Client{Transport: transport}))
 	if err != nil {
 		t.Fatalf("error creating client: %v", err)
 	}
@@ -1202,6 +1304,9 @@ func TestClient_WriteEndpoints_ValidateRequiredFields(t *testing.T) {
 		if err := a.do(); err == nil {
 			t.Fatalf("%s should fail validation", a.name)
 		}
+	}
+	if calls := transport.calls.Load(); calls != 0 {
+		t.Fatalf("validation failures sent %d request(s)", calls)
 	}
 }
 
@@ -1254,13 +1359,17 @@ func TestClient_WriteEndpoints_OmitsEmptyMessage(t *testing.T) {
 }
 
 func TestClient_ShutdownServer_NegativeWaitTime(t *testing.T) {
-	client, err := NewClient("127.0.0.1:17999", "secret")
+	transport := &recordingTransport{}
+	client, err := NewClient("http://example.com", "secret", WithHTTPClient(&http.Client{Transport: transport}))
 	if err != nil {
 		t.Fatalf("error creating client: %v", err)
 	}
 
 	if err := client.ShutdownServer(context.Background(), -1, "bye"); err == nil {
 		t.Fatal("expected error for negative waittime")
+	}
+	if calls := transport.calls.Load(); calls != 0 {
+		t.Fatalf("negative waittime sent %d request(s)", calls)
 	}
 }
 
@@ -1408,6 +1517,28 @@ func TestClient_ResponseBodyLimit(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "response body exceeds 100 bytes") {
 		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestClient_ResponseBodyAtLimit(t *testing.T) {
+	body := `{"servername":"` + strings.Repeat("x", 80) + `"}`
+	max := len(body)
+	tests := []struct {
+		name    string
+		limit   int
+		wantErr bool
+	}{
+		{"at limit", max, false},
+		{"over limit", max - 1, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := testClientServing(t, "/v1/api/info", body, WithMaxResponseBytes(tt.limit))
+			_, err := client.GetServerInfo(context.Background())
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("limit %d returned %v, want error: %t", tt.limit, err, tt.wantErr)
+			}
+		})
 	}
 }
 
@@ -1727,6 +1858,23 @@ func TestClient_ZeroValueReturnsError(t *testing.T) {
 	}
 	if err := pointer.Close(); err != nil {
 		t.Fatalf("nil Close returned an error: %v", err)
+	}
+}
+
+func TestClient_CloseWithNilHTTPClient(t *testing.T) {
+	client, err := NewClient("http://example.com", "secret")
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+	WithHTTPClient(nil)(client)
+	if err := client.Close(); err != nil {
+		t.Fatalf("Close returned an error: %v", err)
+	}
+}
+
+func TestValidatePort_Empty(t *testing.T) {
+	if _, err := validatePort(""); err == nil {
+		t.Fatal("expected error for an empty port")
 	}
 }
 

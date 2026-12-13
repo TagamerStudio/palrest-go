@@ -1,4 +1,4 @@
-.PHONY: test lint vet fmt fuzz tidy check help
+.PHONY: test lint vet fmt fmt-check fuzz tidy check help
 
 GOLANGCI_LINT_VERSION ?= v2.15.0
 GOLANGCI_LINT_CMD = go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
@@ -26,10 +26,14 @@ fmt:
 	go run golang.org/x/tools/cmd/goimports@$(GOIMPORTS_VERSION) -w .
 	go run mvdan.cc/gofumpt@$(GOFUMPT_VERSION) -w .
 
+fmt-check:
+	@test -z "$$(go run golang.org/x/tools/cmd/goimports@$(GOIMPORTS_VERSION) -l .)"
+	@test -z "$$(go run mvdan.cc/gofumpt@$(GOFUMPT_VERSION) -l .)"
+
 tidy:
 	go mod tidy
 
-check: vet lint test
+check: fmt-check vet lint test
 
 help:
-	@echo 'Targets: test lint vet fmt fuzz tidy check help'
+	@echo 'Targets: test lint vet fmt fmt-check fuzz tidy check help'

@@ -63,9 +63,10 @@ clearly justified.
 
 The script prompts for the admin password and captures `/info`, `/players`,
 `/settings`, `/metrics` and `/game-data`. It never calls the mutating POST
-endpoints. Review the responses, compare `/settings` with `ServerSettings`, copy
-them into `testdata/contract/<palworld-version>/`, and update `COMPATIBILITY.md`
-to `tested` only after the review.
+endpoints. Review the responses, redact player names, account IDs, player IDs
+and IP addresses, compare `/settings` with `ServerSettings`, copy the reviewed
+fixtures into `testdata/contract/<palworld-version>/`, and update
+`COMPATIBILITY.md` to `tested` only after the review.
 
 ## Code Conventions
 

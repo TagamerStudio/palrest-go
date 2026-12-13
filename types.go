@@ -15,7 +15,8 @@ type ServerInfo struct {
 	WorldGUID   string `json:"worldguid"`
 }
 
-// PlayerInfo represents a player connected to the server.
+// PlayerInfo represents a player connected to the server. It contains account,
+// player and network identifiers; treat it as personal data.
 type PlayerInfo struct {
 	Name          string  `json:"name"`
 	AccountName   string  `json:"accountName"`
@@ -182,7 +183,8 @@ type ServerMetrics struct {
 // GameData is the world actor snapshot returned by the /v1/api/game-data
 // endpoint. Time uses the server-local "YYYY-MM-DD HH:MM:SS" format rather
 // than ISO 8601; FPS is instantaneous and AverageFPS is the average server
-// FPS. Requires the server to run with -enable-gamedata-api.
+// FPS. Requires the server to run with -enable-gamedata-api. Modeled actor
+// fields are decoded strictly; an unexpected type fails the whole snapshot.
 type GameData struct {
 	Time       string  `json:"Time"`
 	FPS        float64 `json:"FPS"`
@@ -193,8 +195,10 @@ type GameData struct {
 // Actor is a single actor in the world snapshot. The server returns a
 // discriminated union of Character and PalBox kinds (see CharacterActor and
 // PalBoxActor); UnmarshalJSON populates the pointer matching the Type
-// discriminator. MarshalJSON uses the flat API format. Fields not modeled by
-// this library are discarded on decode; for unknown kinds only Type is kept.
+// discriminator. MarshalJSON uses the flat API format. Modeled fields are
+// decoded strictly: an unexpected field type fails the whole snapshot. Fields
+// not modeled by this library are discarded on decode; for unknown kinds only
+// Type is kept.
 type Actor struct {
 	Type      string          `json:"Type"`
 	Character *CharacterActor `json:"Character,omitempty"`
@@ -204,7 +208,8 @@ type Actor struct {
 // CharacterActor is an actor of type "Character": players, pals and NPCs.
 // UnitType may be Player, OtomoPal, BaseCampPal, WildPal or NPC. Trainer
 // fields apply to OtomoPal and BaseCampPal; UserID is player-only. Fields that
-// do not apply to the UnitType are left as zero values.
+// do not apply to the UnitType are left as zero values. UserID, IP and guild
+// identifiers may be personal data.
 type CharacterActor struct {
 	Type              string  `json:"Type"`
 	InstanceID        string  `json:"InstanceID"`

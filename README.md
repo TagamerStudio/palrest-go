@@ -127,7 +127,8 @@ internally created client uses standard TLS certificate verification by default.
 is a full transport escape hatch: the injected client's timeout, redirect,
 proxy and TLS policies are caller-controlled and must be configured safely. See
 [SECURITY.md](SECURITY.md) for supported versions and private vulnerability
-reporting.
+reporting. Responses may contain player names, account and player IDs, IP
+addresses and guild identifiers; treat them as personal data.
 
 ## Errors
 
@@ -147,7 +148,9 @@ The official API documents `200`/`400`/`401` for most
 endpoints (`/game-data` documents only `200`/`401`); error bodies are
 undocumented, may vary between versions and are capped at 1 KiB. An empty
 error body produces an empty `ResponseBody`; all bodies are kept as trimmed
-text. Treat `ResponseBody` as diagnostic data rather than a stable schema.
+text. Treat `ResponseBody` as diagnostic data rather than a stable schema. It is
+raw server text and may contain player data or credentials echoed by an
+intermediary; prefer logging `err` instead.
 Transport and response-decoding failures are returned as ordinary errors, not
 `*APIError`. GET responses with an empty or JSON-`null` body are treated as
 protocol errors. A syntactically valid JSON object with missing fields is
