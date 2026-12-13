@@ -299,7 +299,7 @@ func TestClient_GetServerInfo_UsesBasicAuth(t *testing.T) {
 			return
 		}
 		if user != "admin" || pass != "secret" {
-			t.Errorf("unexpected credentials: %s/%s", user, pass)
+			t.Errorf("unexpected credentials for user %q", user)
 		}
 
 		w.Header().Set("Content-Type", "application/json")

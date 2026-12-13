@@ -19,7 +19,8 @@ while on `v0.x`, breaking changes bump the minor version.
   response-size boundaries without adding new test infrastructure.
 - Document that `ServerSettings` fields beyond the API reference are best-effort
   and may fail decoding if a server changes their types.
-- The contract capture script now sets connection and request timeouts.
+- The contract capture script now sets connection and request timeouts, preserves
+  password whitespace and treats its URL as a value rather than an option.
 - Formatting is checked through `make fmt-check`, and `make check` now includes
   it; golangci-lint no longer runs duplicate formatters.
 - Dependabot groups CodeQL action updates so init, autobuild and analyze stay on

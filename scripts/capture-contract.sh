@@ -14,9 +14,9 @@ fi
 
 base="${1%/}"
 out="$2"
-mkdir -p "$out"
+mkdir -p -- "$out"
 
-read -rsp "Palworld admin password: " password
+IFS= read -rsp "Palworld admin password: " password
 printf '\n'
 
 case "$password" in
@@ -35,7 +35,7 @@ curl_config() {
 }
 
 for endpoint in info players settings metrics game-data; do
-	curl_config | curl -fsS --connect-timeout 10 --max-time 60 --config - "$base/v1/api/$endpoint" -o "$out/$endpoint.json"
+	curl_config | curl -fsS --connect-timeout 10 --max-time 60 --config - --url "$base/v1/api/$endpoint" -o "$out/$endpoint.json"
 	printf 'captured %s\n' "$endpoint"
 done
 

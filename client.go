@@ -50,7 +50,8 @@ func WithTimeout(timeout time.Duration) Option {
 }
 
 // WithMaxResponseBytes sets the maximum accepted GET response body size in
-// bytes. Larger GET responses fail with an error. Values <= 0 are ignored.
+// bytes. Larger GET responses fail with an error. Values <= 0 are ignored, and
+// math.MaxInt is clamped to math.MaxInt-1 to keep the read limit overflow-safe.
 // API error bodies retain their 1 KiB cap. The default GET limit is 10 MiB.
 func WithMaxResponseBytes(maxBytes int) Option {
 	return func(c *Client) {
