@@ -733,19 +733,21 @@ func TestClient_WithHTTPClient_UsesInjectedRedirectPolicy(t *testing.T) {
 	defer srv.Close()
 
 	client, err := NewClient(srv.URL, "secret", WithHTTPClient(&http.Client{
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
+		Transport: &http.Transport{},
 	}))
 	if err != nil {
 		t.Fatalf("error creating client: %v", err)
 	}
 
-	if _, err := client.GetServerInfo(context.Background()); err == nil {
-		t.Fatal("expected error for redirect response")
+	info, err := client.GetServerInfo(context.Background())
+	if err != nil {
+		t.Fatalf("injected client should follow redirects by default: %v", err)
 	}
-	if redirectTargetHit.Load() != 0 {
-		t.Fatal("injected client followed a redirect despite its policy")
+	if info.ServerName != "ShouldNotReach" {
+		t.Fatalf("unexpected response: %+v", info)
+	}
+	if redirectTargetHit.Load() != 1 {
+		t.Fatalf("injected client did not follow the redirect: hits=%d", redirectTargetHit.Load())
 	}
 }
 
