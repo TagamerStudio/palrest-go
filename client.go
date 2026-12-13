@@ -176,6 +176,7 @@ func internalTransport() http.RoundTripper {
 			KeepAlive: 30 * time.Second,
 		}).DialContext,
 		ForceAttemptHTTP2:   true,
+		MaxIdleConnsPerHost: 16,
 		IdleConnTimeout:     90 * time.Second,
 		TLSHandshakeTimeout: 10 * time.Second,
 	}
@@ -347,11 +348,11 @@ func (c *Client) readResponse(resp *http.Response, method, path string) ([]byte,
 			ResponseBody: strings.TrimSpace(string(bodyBytes)),
 		}
 	}
+	if resp.StatusCode < http.StatusOK {
+		return nil, "", fmt.Errorf("%s %s: unexpected HTTP status %d", method, path, resp.StatusCode)
+	}
 
 	if method == http.MethodPost {
-		if resp.StatusCode < http.StatusOK {
-			return nil, "", fmt.Errorf("POST %s: unexpected HTTP status %d", path, resp.StatusCode)
-		}
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, drainLimitBytes))
 		return nil, "", nil
 	}

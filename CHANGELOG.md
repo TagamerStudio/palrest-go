@@ -8,6 +8,10 @@ while on `v0.x`, breaking changes bump the minor version.
 
 ## [Unreleased]
 
+### Fixed
+- Restore 16 idle connections per host so concurrent requests reuse connections.
+- Reject final 1xx responses as protocol errors instead of reading their bodies.
+
 ### Changed
 - Connection reuse tests now assert `GotConn` reuse instead of counting dial
   attempts.

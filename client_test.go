@@ -527,6 +527,23 @@ func TestClient_Post_ReadErrorDoesNotOverrideStatus(t *testing.T) {
 	}
 }
 
+func TestClient_GetRejectsInformationalStatus(t *testing.T) {
+	client, err := NewClient("127.0.0.1:17999", "secret", WithHTTPClient(&http.Client{
+		Transport: faultInjectionTransport{statusCode: http.StatusSwitchingProtocols, body: io.NopCloser(strings.NewReader(""))},
+	}))
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	_, err = client.GetServerInfo(context.Background())
+	if err == nil {
+		t.Fatal("expected an error for a final 1xx status")
+	}
+	if !strings.Contains(err.Error(), "unexpected HTTP status 101") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
 func TestClient_TransportErrorWrapped(t *testing.T) {
 	client, err := NewClient("127.0.0.1:17999", "secret", WithHTTPClient(&http.Client{
 		Transport: failingTransport{},
@@ -677,6 +694,9 @@ func TestClient_InternalTransportIgnoresProxy(t *testing.T) {
 	}
 	if transport.Proxy != nil {
 		t.Fatal("internal transport must not use environment proxies")
+	}
+	if transport.MaxIdleConnsPerHost != 16 {
+		t.Fatalf("unexpected MaxIdleConnsPerHost: %d", transport.MaxIdleConnsPerHost)
 	}
 }
 
