@@ -7,6 +7,8 @@
   1.0.4 plus observed fields); they are not a live capture of a v1.1.0 server.
 - `settings.json` covers every field in `ServerSettings`, including observed
   fields that are absent from the reference, such as `BaseCampMaxNumInGuild`.
+- `FishingDifficultyRate` comes from the server configuration documentation and
+  is tracked as a best-effort observed setting; its fixture value is illustrative.
 - `game-data.json` contains complete `Character` and `PalBox` actor payloads.
 - Payload values are illustrative, not a live capture.
 

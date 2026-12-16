@@ -45,6 +45,7 @@
   "GuildPlayerMaxNum": 20,
   "BaseCampMaxNumInGuild": 4,
   "PalEggDefaultHatchingTime": 1.0,
+  "FishingDifficultyRate": 1.0,
   "WorkSpeedRate": 1.0,
   "autoSaveSpan": 30,
   "bIsMultiplay": false,

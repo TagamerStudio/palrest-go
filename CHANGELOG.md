@@ -8,6 +8,9 @@ while on `v0.x`, breaking changes bump the minor version.
 
 ## [Unreleased]
 
+### Added
+- `ServerSettings.FishingDifficultyRate` as a best-effort observed setting.
+
 ### Changed
 - Compatibility target updated to Palworld v1.1.0 and REST API reference 1.1.0.
   Contract fixtures are carried forward from v1.0.5 because the documented
