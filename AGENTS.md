@@ -30,7 +30,7 @@ for `CI success`.
 
 ## Versioning
 
-Published with semver tags (currently `v0.4.2`). Breaking changes bump the
+Published with semver tags (currently `v0.5.0`). Breaking changes bump the
 minor version while on `v0.x`. Compatibility with Palworld game versions is
 documented in `COMPATIBILITY.md`; the library version is independent of the
 game version.
