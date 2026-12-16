@@ -19,7 +19,7 @@ Typed Go client for the official Palworld server REST API.
 - Prefer `errors.New` over `fmt.Errorf` for static strings; use `%w` when wrapping.
 - All public functions/types need Go doc comments.
 - Tests: standard `testing` package, table-driven, `*_test.go` alongside source.
-- Run `make check` before committing (vet + lint + test).
+- Run `make check` before committing (fmt-check + vet + lint + test).
 
 ## Commit guidelines
 

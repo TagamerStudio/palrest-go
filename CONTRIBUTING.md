@@ -16,8 +16,9 @@ cd palrest-go
 make check
 ```
 
-`make check` runs `go vet`, the pinned `golangci-lint` version and the full test
-suite with the race detector. Run it before every commit.
+`make check` runs formatting verification, `go vet`, the pinned `golangci-lint`
+version and the full test suite with the race detector. Run it before every
+commit.
 
 ## Development Commands
 
@@ -29,7 +30,7 @@ suite with the race detector. Run it before every commit.
 | `make fmt`   | Formats the tree with pinned `gofumpt`/`goimports`.          |
 | `make fuzz`  | Runs all fuzz targets for 30 seconds each.                   |
 | `make tidy`  | Runs `go mod tidy`.                                          |
-| `make check` | `vet` + `lint` + `test`.                                     |
+| `make check` | `fmt-check` + `vet` + `lint` + `test`.                       |
 
 The project has no runtime dependencies; keep it that way unless a dependency is
 clearly justified.
@@ -45,6 +46,8 @@ clearly justified.
   version and observed fields in the fixture README. Update
   `contractGameVersion` and `contractEndpoints` in `contract_test.go` when the
   schema changes, and keep old fixtures unless they are intentionally dropped.
+  Older fixture directories are archival; contract tests exercise only
+  `contractGameVersion`.
 - Do not rename fixtures for game hotfixes without API changes; update
   [COMPATIBILITY.md](COMPATIBILITY.md) instead.
 - The weekly `Fuzz` workflow runs all fuzz targets and can be triggered from
