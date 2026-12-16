@@ -8,6 +8,8 @@ while on `v0.x`, breaking changes bump the minor version.
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-16
+
 ### Added
 - `ServerSettings.FishingDifficultyRate` as a best-effort observed setting.
 
