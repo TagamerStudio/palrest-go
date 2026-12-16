@@ -147,9 +147,6 @@ func TestNewClient_RedactsUserinfoInErrors(t *testing.T) {
 		if strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "p@ss") {
 			t.Fatalf("credentials leaked in error message: %v", err)
 		}
-		if !strings.Contains(err.Error(), "xxxxx") {
-			t.Fatalf("expected redacted userinfo in error message: %v", err)
-		}
 	}
 }
 
@@ -165,9 +162,6 @@ func TestNewClient_RedactsURLComponentsInErrors(t *testing.T) {
 		}
 		if strings.Contains(err.Error(), "secret") {
 			t.Fatalf("sensitive URL component leaked in error: %v", err)
-		}
-		if !strings.Contains(err.Error(), "http://example.com") {
-			t.Fatalf("safe URL authority missing from error: %v", err)
 		}
 	}
 }

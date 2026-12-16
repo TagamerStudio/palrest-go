@@ -13,6 +13,8 @@ while on `v0.x`, breaking changes bump the minor version.
   payload and its standard encoding nests the typed payloads.
 
 ### Changed
+- URL validation errors no longer echo the sanitized authority; they name the
+  rejected component without including any part of the input.
 - CI runs lint, formatting, vet and coverage once on Go 1.27; the Go 1.26 job
   runs tests only. The lint timeout comes from `.golangci.yml`, and release
   checks are filtered by the `github-actions` app.
