@@ -8,6 +8,10 @@ while on `v0.x`, breaking changes bump the minor version.
 
 ## [Unreleased]
 
+### Breaking Changes
+- `Actor.MarshalJSON` removed; `Actor` remains decode-only for the flat API
+  payload and its standard encoding nests the typed payloads.
+
 ### Changed
 - Corrected fixture provenance metadata and `make check` documentation after
   the v0.4.2 compatibility update.

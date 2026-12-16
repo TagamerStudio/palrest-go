@@ -47,11 +47,11 @@ func TestRESTContract_Success(t *testing.T) {
 				t.Fatalf("endpoint failed: %v", err)
 			}
 			if endpoint.method == http.MethodGet {
-				got, err := json.Marshal(result)
-				if err != nil {
-					t.Fatalf("encode response: %v", err)
+				want := reflect.New(reflect.TypeOf(result).Elem()).Interface()
+				decodeContractFixture(t, endpoint.responseBody, want)
+				if !reflect.DeepEqual(result, want) {
+					t.Fatalf("response mismatch for %s:\ngot:  %+v\nwant: %+v", endpoint.name, result, want)
 				}
-				assertContractJSON(t, endpoint.name+" response", got, []byte(endpoint.responseBody))
 			}
 		})
 	}
@@ -300,6 +300,16 @@ func writeContractResponse(w http.ResponseWriter, endpoint contractEndpoint, sta
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	_, _ = io.WriteString(w, endpoint.responseBody)
+}
+
+func decodeContractFixture(t *testing.T, raw string, out any) {
+	t.Helper()
+
+	dec := json.NewDecoder(strings.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(out); err != nil {
+		t.Fatalf("decode contract fixture: %v", err)
+	}
 }
 
 func assertContractJSON(t *testing.T, name string, got, want []byte) {
