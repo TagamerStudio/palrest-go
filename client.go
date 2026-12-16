@@ -193,7 +193,7 @@ func internalTransport() http.RoundTripper {
 // to call multiple times, and the Client can still issue new requests. Callers
 // normally close the client when they are done with it.
 func (c *Client) Close() error {
-	if c == nil || !c.ownClient || c.client == nil {
+	if c == nil || !c.ownClient {
 		return nil
 	}
 	c.client.CloseIdleConnections()
@@ -228,22 +228,22 @@ func normalizeBaseURL(raw string) (string, error) {
 		return "", fmt.Errorf("unsupported scheme %q in base URL", u.Scheme)
 	}
 	if u.User != nil {
-		return "", fmt.Errorf("base URL must not contain userinfo: %q", redactUserinfo(u))
+		return "", errors.New("base URL must not contain userinfo")
 	}
 
 	if u.Path != "" && u.Path != "/" {
-		return "", fmt.Errorf("base URL must not contain a path: %q", redactUserinfo(u))
+		return "", errors.New("base URL must not contain a path")
 	}
 	if u.ForceQuery || u.RawQuery != "" {
-		return "", fmt.Errorf("base URL must not contain a query string: %q", redactUserinfo(u))
+		return "", errors.New("base URL must not contain a query string")
 	}
 	if u.Fragment != "" || strings.Contains(raw, "#") {
-		return "", fmt.Errorf("base URL must not contain a fragment: %q", redactUserinfo(u))
+		return "", errors.New("base URL must not contain a fragment")
 	}
 
 	host := u.Hostname()
 	if host == "" {
-		return "", fmt.Errorf("base URL missing host: %q", redactUserinfo(u))
+		return "", errors.New("base URL missing host")
 	}
 
 	port := u.Port()
@@ -268,16 +268,6 @@ func sanitizeURLError(err error) error {
 		return urlErr.Err
 	}
 	return err
-}
-
-// redactUserinfo returns an authority-only URL representation with credentials
-// replaced by a marker so URL errors do not leak sensitive components.
-func redactUserinfo(u *url.URL) string {
-	host := u.Host
-	if u.User != nil {
-		host = "xxxxx@" + host
-	}
-	return u.Scheme + "://" + host
 }
 
 // validatePort checks that a non-empty port is within the valid TCP range and

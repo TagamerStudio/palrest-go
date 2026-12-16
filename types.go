@@ -3,7 +3,6 @@ package palrest
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 )
 
@@ -195,11 +194,12 @@ type GameData struct {
 
 // Actor is a single actor in the world snapshot. The server returns a
 // discriminated union of Character and PalBox kinds (see CharacterActor and
-// PalBoxActor); UnmarshalJSON populates the pointer matching the Type
-// discriminator. MarshalJSON uses the flat API format. Modeled fields are
-// decoded strictly: an unexpected field type fails the whole snapshot. Fields
-// not modeled by this library are discarded on decode; for unknown kinds only
-// Type is kept.
+// PalBoxActor); UnmarshalJSON decodes the flat API payload into the pointer
+// matching the Type discriminator. Actor is a response type: its standard JSON
+// encoding nests Character and PalBox rather than reproducing the API payload.
+// Modeled fields are decoded strictly: an unexpected field type fails the
+// whole snapshot. Fields not modeled by this library are discarded on decode;
+// for unknown kinds only Type is kept.
 type Actor struct {
 	Type      string          `json:"Type"`
 	Character *CharacterActor `json:"Character,omitempty"`
@@ -248,51 +248,6 @@ type PalBoxActor struct {
 	LocationX float64 `json:"LocationX"`
 	LocationY float64 `json:"LocationY"`
 	LocationZ float64 `json:"LocationZ"`
-}
-
-// MarshalJSON encodes the payload selected by Type in the flat API format.
-// A zero Actor encodes as JSON null.
-func (a Actor) MarshalJSON() ([]byte, error) {
-	if a.Character != nil && a.PalBox != nil {
-		return nil, errors.New("actor has both Character and PalBox payloads")
-	}
-
-	switch {
-	case a.Character != nil:
-		actorType := a.Type
-		if actorType == "" {
-			actorType = a.Character.Type
-		}
-		if actorType == "" {
-			actorType = "Character"
-		}
-		if actorType != "Character" {
-			return nil, fmt.Errorf("actor type %q does not match Character payload", actorType)
-		}
-		payload := *a.Character
-		payload.Type = actorType
-		return json.Marshal(payload)
-	case a.PalBox != nil:
-		actorType := a.Type
-		if actorType == "" {
-			actorType = a.PalBox.Type
-		}
-		if actorType == "" {
-			actorType = "PalBox"
-		}
-		if actorType != "PalBox" {
-			return nil, fmt.Errorf("actor type %q does not match PalBox payload", actorType)
-		}
-		payload := *a.PalBox
-		payload.Type = actorType
-		return json.Marshal(payload)
-	case a == (Actor{}):
-		return []byte("null"), nil
-	default:
-		return json.Marshal(struct {
-			Type string `json:"Type"`
-		}{Type: a.Type})
-	}
 }
 
 // UnmarshalJSON decodes the actor payload and populates the pointer matching

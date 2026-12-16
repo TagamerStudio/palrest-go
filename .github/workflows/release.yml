@@ -73,7 +73,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           ci_success="$(gh api "repos/$GH_REPO/commits/$GITHUB_SHA/check-runs?per_page=100" \
-            --jq '[.check_runs[] | select(.name == "CI success" and .conclusion == "success")] | length')"
+            --jq '[.check_runs[] | select(.name == "CI success" and .conclusion == "success" and .app.slug == "github-actions")] | length')"
           if [[ "$ci_success" == "0" ]]; then
             echo "CI success check is missing or not successful for $GITHUB_SHA" >&2
             exit 1

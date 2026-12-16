@@ -8,7 +8,18 @@ while on `v0.x`, breaking changes bump the minor version.
 
 ## [Unreleased]
 
+### Breaking Changes
+- `Actor.MarshalJSON` removed; `Actor` remains decode-only for the flat API
+  payload and its standard encoding nests the typed payloads.
+
 ### Changed
+- URL validation errors no longer echo the sanitized authority; they name the
+  rejected component without including any part of the input.
+- CI runs lint, formatting, vet and coverage once on Go 1.27; the Go 1.26 job
+  runs tests only. The lint timeout comes from `.golangci.yml`, and release
+  checks are filtered by the `github-actions` app.
+- Pruned redundant tests and switched write-payload checks to semantic JSON
+  comparison.
 - Corrected fixture provenance metadata and `make check` documentation after
   the v0.4.2 compatibility update.
 
