@@ -1,5 +1,8 @@
 # Palworld v1.0.5 contract fixtures
 
+Archived reference fixtures for v1.0.5; active contract tests target
+`testdata/contract/v1.1.0`.
+
 - Palworld game version: v1.0.5
 - REST API reference source: 1.0.4
 - v1.0.5 is a hotfix release with no documented REST API changes.

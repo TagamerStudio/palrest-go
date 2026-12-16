@@ -29,7 +29,7 @@ body:
     attributes:
       label: Palworld server version
       description: Version reported by /v1/api/info, when available.
-      placeholder: v1.0.5
+      placeholder: v1.1.0
     validations:
       required: false
   - type: input
@@ -37,7 +37,7 @@ body:
     attributes:
       label: REST API reference version
       description: Version of the official documentation used (see README).
-      placeholder: "1.0.4"
+      placeholder: "1.1.0"
     validations:
       required: false
   - type: dropdown

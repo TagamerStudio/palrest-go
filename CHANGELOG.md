@@ -8,6 +8,10 @@ while on `v0.x`, breaking changes bump the minor version.
 
 ## [Unreleased]
 
+### Changed
+- Corrected fixture provenance metadata and `make check` documentation after
+  the v0.4.2 compatibility update.
+
 ## [0.4.2] - 2026-12-16
 
 ### Added
