@@ -8,6 +8,13 @@ while on `v0.x`, breaking changes bump the minor version.
 
 ## [Unreleased]
 
+### Changed
+- Compatibility target updated to Palworld v1.1.0 and REST API reference 1.1.0.
+  Contract fixtures are carried forward from v1.0.5 because the documented
+  REST schema is unchanged.
+- Documented that the v1.1 admin command `/DestroyPlayerBuilding` is not a REST
+  endpoint covered by this library.
+
 ## [0.4.1] - 2026-12-12
 
 ### Fixed

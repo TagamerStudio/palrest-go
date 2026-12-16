@@ -14,8 +14,8 @@ created client.
 
 Enable the server REST API with `RESTAPIEnabled=True` and expose its
 `RESTAPIPort`. When the port is omitted from `baseURL`, the client assumes
-`8212`. Compatibility is tracked by Palworld game version (currently `v1.0.5`);
-the fixtures use the official REST API reference `1.0.4` as their schema source.
+`8212`. Compatibility is tracked by Palworld game version (currently `v1.1.0`);
+the fixtures use the official REST API reference `1.1.0` as their schema source.
 The reference version is not the server version returned by `/info`; endpoint
 availability can vary across game versions. `/game-data` additionally requires
 launching the server with `-enable-gamedata-api`. Some server builds return
