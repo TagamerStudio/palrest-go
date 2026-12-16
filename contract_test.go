@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	contractGameVersion = "v1.0.5"
+	contractGameVersion = "v1.1.0"
 	contractPrefix      = "/v1/api"
 	contractUser        = "admin"
 	contractPassword    = "contract-password"

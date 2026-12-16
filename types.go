@@ -91,6 +91,7 @@ type ServerSettings struct {
 	GuildPlayerMaxNum                               float64  `json:"GuildPlayerMaxNum"`
 	BaseCampMaxNumInGuild                           float64  `json:"BaseCampMaxNumInGuild"`
 	PalEggDefaultHatchingTime                       float64  `json:"PalEggDefaultHatchingTime"`
+	FishingDifficultyRate                           float64  `json:"FishingDifficultyRate"`
 	WorkSpeedRate                                   float64  `json:"WorkSpeedRate"`
 	AutoSaveSpan                                    float64  `json:"autoSaveSpan"`
 	IsMultiplay                                     bool     `json:"bIsMultiplay"`

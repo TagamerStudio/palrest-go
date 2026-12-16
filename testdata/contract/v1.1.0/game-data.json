@@ -1,0 +1,43 @@
+{
+  "Time": "2026-06-17 13:00:40",
+  "FPS": 91.71,
+  "AverageFPS": 33.78,
+  "ActorData": [
+    {
+      "Type": "Character",
+      "InstanceID": "char-1",
+      "UnitType": "Player",
+      "NickName": "PalUser",
+      "TrainerInstanceID": "char-0",
+      "TrainerNickName": "Trainer",
+      "TrainerClass": "BP_PlayerCharacter",
+      "userid": "steam_1",
+      "ip": "127.0.0.1",
+      "level": 42,
+      "HP": 100,
+      "MaxHP": 120,
+      "GuildID": "guild-1",
+      "GuildName": "TestGuild",
+      "Class": "BP_PlayerCharacter",
+      "Action": "Idle",
+      "AI_Action": "None",
+      "LocationX": 1.5,
+      "LocationY": 2.5,
+      "LocationZ": 3.5,
+      "RotationX": 0.1,
+      "RotationY": 0.2,
+      "RotationZ": 0.3,
+      "Stage": "Stage1",
+      "IsActive": "true"
+    },
+    {
+      "Type": "PalBox",
+      "GuildID": "guild-2",
+      "GuildName": "TestGuild",
+      "Class": "BP_PalBox",
+      "LocationX": 4.2,
+      "LocationY": 5.2,
+      "LocationZ": 6.2
+    }
+  ]
+}
