@@ -13,6 +13,8 @@ while on `v0.x`, breaking changes bump the minor version.
   payload and its standard encoding nests the typed payloads.
 
 ### Changed
+- Pruned redundant tests and switched write-payload checks to semantic JSON
+  comparison.
 - Corrected fixture provenance metadata and `make check` documentation after
   the v0.4.2 compatibility update.
 

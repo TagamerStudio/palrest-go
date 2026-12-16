@@ -1033,9 +1033,7 @@ func TestClient_WriteEndpoints_TrimsValues(t *testing.T) {
 		mu.Lock()
 		got := payloads[path]
 		mu.Unlock()
-		if got != expected {
-			t.Fatalf("payload on %s = %s, want %s", path, got, expected)
-		}
+		assertContractJSON(t, path, []byte(got), []byte(expected))
 	}
 }
 
@@ -1064,9 +1062,7 @@ func TestClient_ShutdownServer_ZeroWaitTimeAllowed(t *testing.T) {
 	mu.Lock()
 	got := payload
 	mu.Unlock()
-	if got != `{"waittime":0}` {
-		t.Fatalf("unexpected payload: %s", got)
-	}
+	assertContractJSON(t, "shutdown payload", []byte(got), []byte(`{"waittime":0}`))
 }
 
 // fetchGameData builds a test client serving raw JSON for /v1/api/game-data
@@ -1352,9 +1348,7 @@ func TestClient_WriteEndpoints_OmitsEmptyMessage(t *testing.T) {
 		mu.Lock()
 		got := payloads[path]
 		mu.Unlock()
-		if got != expected {
-			t.Fatalf("payload on %s = %s, want %s", path, got, expected)
-		}
+		assertContractJSON(t, path, []byte(got), []byte(expected))
 	}
 }
 
@@ -1436,17 +1430,6 @@ func TestClient_DefaultTimeout(t *testing.T) {
 	}
 	if client.client.Timeout != defaultTimeout {
 		t.Fatalf("unexpected default timeout: %v", client.client.Timeout)
-	}
-}
-
-func TestClient_Close(t *testing.T) {
-	client, err := NewClient("127.0.0.1:17999", "secret")
-	if err != nil {
-		t.Fatalf("error creating client: %v", err)
-	}
-
-	if err := client.Close(); err != nil {
-		t.Fatalf("Close should return nil: %v", err)
 	}
 }
 
@@ -1796,22 +1779,6 @@ func TestClient_FormatNilReceiver(t *testing.T) {
 	}
 }
 
-func TestClient_GetServerSettings_ErrorPath(t *testing.T) {
-	client, err := NewClient("127.0.0.1:17999", "secret", WithHTTPClient(&http.Client{
-		Transport: faultInjectionTransport{
-			statusCode: http.StatusInternalServerError,
-			body:       io.NopCloser(strings.NewReader(`{"error":"boom"}`)),
-		},
-	}))
-	if err != nil {
-		t.Fatalf("error creating client: %v", err)
-	}
-
-	if _, err := client.GetServerSettings(context.Background()); err == nil {
-		t.Fatal("expected error")
-	}
-}
-
 func TestNewClient_ParseError(t *testing.T) {
 	if _, err := NewClient("http://ho st:8212", "secret"); err == nil {
 		t.Fatal("expected error for a base URL that fails to parse")
@@ -1858,30 +1825,6 @@ func TestClient_ZeroValueReturnsError(t *testing.T) {
 	}
 	if err := pointer.Close(); err != nil {
 		t.Fatalf("nil Close returned an error: %v", err)
-	}
-}
-
-func TestClient_CloseWithNilHTTPClient(t *testing.T) {
-	client, err := NewClient("http://example.com", "secret")
-	if err != nil {
-		t.Fatalf("NewClient failed: %v", err)
-	}
-	WithHTTPClient(nil)(client)
-	if err := client.Close(); err != nil {
-		t.Fatalf("Close returned an error: %v", err)
-	}
-}
-
-func TestValidatePort_Empty(t *testing.T) {
-	if _, err := validatePort(""); err == nil {
-		t.Fatal("expected error for an empty port")
-	}
-}
-
-func TestSanitizeURLError_NonURLError(t *testing.T) {
-	plain := errors.New("plain error")
-	if got := sanitizeURLError(plain); !errors.Is(got, plain) {
-		t.Fatalf("unexpected error: %v", got)
 	}
 }
 

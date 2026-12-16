@@ -60,7 +60,6 @@ func TestRESTContract_Success(t *testing.T) {
 func TestRESTContract_ErrorStatuses(t *testing.T) {
 	for _, endpoint := range contractEndpoints(t) {
 		for _, status := range endpoint.errorStatuses {
-			status := status
 			t.Run(fmt.Sprintf("%s/%d", endpoint.name, status), func(t *testing.T) {
 				assertContractError(t, endpoint, status)
 			})
