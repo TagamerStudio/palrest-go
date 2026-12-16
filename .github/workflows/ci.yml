@@ -32,19 +32,28 @@ jobs:
           cache: true
           check-latest: true
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
+        if: matrix.go == '1.27.x'
         with:
           version: v2.15.0
           github-token: ""
-          args: --config .golangci.yml --timeout 5m ./...
+          args: --config .golangci.yml ./...
       - run: go mod verify
       - name: Check formatting
         if: matrix.go == '1.27.x'
         run: make fmt-check
       - run: go vet ./...
-      - run: go test -count=1 -race -coverprofile=coverage.out ./...
+        if: matrix.go == '1.27.x'
+      - name: Test (Go 1.26.x)
+        if: matrix.go == '1.26.x'
+        run: go test -count=1 -race ./...
+      - name: Test with coverage (Go 1.27.x)
+        if: matrix.go == '1.27.x'
+        run: go test -count=1 -race -coverprofile=coverage.out ./...
       - name: Coverage summary
+        if: matrix.go == '1.27.x'
         run: echo '```' >> "$GITHUB_STEP_SUMMARY" && go tool cover -func=coverage.out >> "$GITHUB_STEP_SUMMARY" && echo '```' >> "$GITHUB_STEP_SUMMARY"
       - name: Enforce project coverage
+        if: matrix.go == '1.27.x'
         run: |
           total="$(go tool cover -func=coverage.out | awk '/^total:/ { print $3 }')"
           coverage="${total%\%}"
